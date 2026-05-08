@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx expo *)",
+      "Bash(npm install *)",
+      "Bash(npx tsc *)",
+      "Bash(taskkill /F /IM node.exe)",
+      "PowerShell(Stop-Process *)",
+      "Bash(NODE_OPTIONS=\"--max-old-space-size=4096\" npx expo start --web)",
+      "Bash(Copy-Item *)",
+      "PowerShell(Copy-Item *)"
+    ]
+  }
+}

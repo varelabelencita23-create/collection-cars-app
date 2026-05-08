@@ -1,0 +1,61 @@
+module.exports = ({ config }) => ({
+  ...config,
+  name: 'Cars Collections',
+  slug: 'collection-cars-app',
+  scheme: 'carsapp',
+  version: '1.0.0',
+  orientation: 'portrait',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'light',
+  newArchEnabled: true,
+  splash: {
+    image: './assets/splash-icon.png',
+    resizeMode: 'contain',
+    backgroundColor: '#1A1A2E',
+  },
+  plugins: [
+    'expo-router',
+    'expo-secure-store',
+    [
+      'expo-splash-screen',
+      {
+        backgroundColor: '#1A1A2E',
+        image: './assets/splash-icon.png',
+        imageWidth: 160,
+      },
+    ],
+    [
+      'expo-web-browser',
+      {
+        preferEphemeralSession: true,
+      },
+    ],
+  ],
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: 'com.carsapp.collection',
+  },
+  android: {
+    adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon.png',
+      backgroundColor: '#1A1A2E',
+    },
+    edgeToEdgeEnabled: true,
+    predictiveBackGestureEnabled: false,
+    package: 'com.carsapp.collection',
+  },
+  web: {
+    favicon: './assets/favicon.png',
+    bundler: 'metro',
+  },
+  extra: {
+    apiUrl: process.env.API_URL ?? 'http://10.0.2.2:3000',
+    googleClientId: process.env.GOOGLE_CLIENT_ID_EXPO,
+    eas: {
+      projectId: '',
+    },
+  },
+  experiments: {
+    typedRoutes: true,
+  },
+});

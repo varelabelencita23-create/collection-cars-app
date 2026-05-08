@@ -1,0 +1,423 @@
+import React, { useState, useRef, useContext } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  Dimensions,
+  Share,
+  StatusBar,
+  Animated,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { useLocalSearchParams, router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Colors } from '../../src/constants/colors';
+import { useProduct } from '../../src/hooks/useProducts';
+import { FavoritesContext } from '../(buyer)/_layout';
+import { openWhatsApp } from '../../src/utils/openWhatsApp';
+import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
+import { StoreCard } from '../../src/components/store/StoreCard';
+
+const { width } = Dimensions.get('window');
+const IMAGE_HEIGHT = Math.min(width * 0.85, 340);
+
+export default function ProductDetailScreen() {
+  const params = useLocalSearchParams();
+  const id = params.id as string;
+  const dataParam = params.data as string | undefined;
+  const insets = useSafeAreaInsets();
+
+  let localProduct: ReturnType<typeof useProduct>['product'] = null;
+  if (dataParam) {
+    try { localProduct = JSON.parse(dataParam) as typeof localProduct; } catch {}
+  }
+  const hasLocal = !!localProduct;
+
+  const { product: apiProduct, similar, loading: apiLoading, error: apiError } = useProduct(
+    hasLocal ? '' : (id ?? '')
+  );
+  const product = localProduct ?? apiProduct;
+  const loading = hasLocal ? false : apiLoading;
+  const error = hasLocal ? null : apiError;
+
+  const { favorites, toggleFavorite } = useContext(FavoritesContext);
+  const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+
+  const whatsappScale = useRef(new Animated.Value(1)).current;
+
+  const press = (a: Animated.Value) =>
+    Animated.spring(a, { toValue: 0.95, useNativeDriver: true, friction: 8 }).start();
+  const release = (a: Animated.Value) =>
+    Animated.spring(a, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
+
+  if (loading) return <LoadingSpinner fullscreen />;
+
+  if (error || !product) {
+    return (
+      <View style={styles.errorContainer}>
+        <Ionicons name="car-outline" size={64} color={Colors.border} />
+        <Text style={styles.errorTitle}>Producto no encontrado</Text>
+        <Text style={styles.errorSub}>
+          Este producto ya no está disponible o fue eliminado.
+        </Text>
+        <TouchableOpacity style={styles.errorBtn} onPress={() => router.back()}>
+          <Text style={styles.errorBtnText}>Volver</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  const images = product.images?.length > 0 ? product.images : [null];
+  const currentImage = images[selectedImageIdx] as string | null;
+
+  const handleWhatsApp = () => {
+    if (product.seller?.phone) {
+      openWhatsApp(
+        product.seller.phone,
+        `Hola! Me interesa "${product.name}" que encontré en Cars Collections. ¿Sigue disponible?`
+      );
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        message: `¡Mirá este coleccionable en Cars Collections!\n${product.name} · $${product.price.toFixed(2)} USD`,
+      });
+    } catch {}
+  };
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
+
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
+          <Ionicons name="chevron-back" size={22} color={Colors.white} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle} numberOfLines={1}>{product.name}</Text>
+        <TouchableOpacity onPress={handleShare} style={styles.headerBtn}>
+          <Ionicons name="share-social-outline" size={20} color={Colors.white} />
+        </TouchableOpacity>
+      </View>
+
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 130 + insets.bottom }}
+      >
+        {/* Main image */}
+        <View style={styles.mainImageContainer}>
+          {currentImage ? (
+            <Image source={{ uri: currentImage }} style={styles.mainImage} resizeMode="contain" />
+          ) : (
+            <View style={[styles.mainImage, styles.imagePlaceholder]}>
+              <Ionicons name="car-outline" size={64} color={Colors.border} />
+            </View>
+          )}
+          <TouchableOpacity
+            style={styles.heartBtn}
+            onPress={() => toggleFavorite(product._id)}
+          >
+            <Ionicons
+              name={favorites.includes(product._id) ? 'heart' : 'heart-outline'}
+              size={22}
+              color={favorites.includes(product._id) ? Colors.favorite : Colors.textSecondary}
+            />
+          </TouchableOpacity>
+        </View>
+
+        {/* Thumbnails */}
+        {images.length > 1 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.thumbnails}
+          >
+            {(images as (string | null)[]).map((img, idx) => (
+              <TouchableOpacity
+                key={idx}
+                style={[styles.thumb, idx === selectedImageIdx && styles.thumbActive]}
+                onPress={() => setSelectedImageIdx(idx)}
+                activeOpacity={0.8}
+              >
+                {img ? (
+                  <Image source={{ uri: img }} style={styles.thumbImage} resizeMode="cover" />
+                ) : (
+                  <View style={[styles.thumbImage, { backgroundColor: Colors.divider }]} />
+                )}
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
+
+        {/* Info */}
+        <View style={styles.infoContainer}>
+          <Text style={styles.productName}>{product.name}</Text>
+
+          {/* Price row */}
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>${product.price.toFixed(2)} USD</Text>
+            {product.originalPrice && product.originalPrice > product.price && (
+              <>
+                <Text style={styles.originalPrice}>${product.originalPrice.toFixed(2)}</Text>
+                <View style={styles.discountBadge}>
+                  <Text style={styles.discountText}>
+                    -{Math.round((1 - product.price / product.originalPrice) * 100)}%
+                  </Text>
+                </View>
+              </>
+            )}
+          </View>
+
+          {/* Stock */}
+          <View style={styles.tagsRow}>
+            {product.stock > 0 && (
+              <View style={styles.stockBadge}>
+                <Ionicons name="checkmark-circle" size={12} color={Colors.success} />
+                <Text style={styles.stockText}>Stock: {product.stock}</Text>
+              </View>
+            )}
+          </View>
+
+          {/* Description */}
+          <Text style={styles.descLabel}>Descripción</Text>
+          <Text style={styles.desc}>{product.description}</Text>
+
+          {/* Seller card */}
+          <StoreCard
+            sellerId={product.seller._id}
+            sellerName={product.seller.name}
+            sellerAvatar={product.seller.avatar}
+            verified={product.seller.verified}
+          />
+
+          <Text style={styles.note}>
+            Sin pagos dentro de la app. El contacto se realiza por WhatsApp.
+          </Text>
+
+          {/* Similar */}
+          {similar.length > 0 && (
+            <View style={styles.similarSection}>
+              <Text style={styles.similarTitle}>Coleccionables similares</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.similarScroll}
+              >
+                {similar.map(item => (
+                  <TouchableOpacity
+                    key={item._id}
+                    style={styles.similarItem}
+                    onPress={() => router.push(`/product/${item._id}`)}
+                    activeOpacity={0.85}
+                  >
+                    {item.images?.[0] ? (
+                      <Image
+                        source={{ uri: item.images[0] }}
+                        style={styles.similarImage}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View style={[styles.similarImage, { backgroundColor: Colors.divider }]} />
+                    )}
+                    <Text style={styles.similarName} numberOfLines={2}>{item.name}</Text>
+                    <Text style={styles.similarPrice}>${item.price.toFixed(2)}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Sticky bottom bar */}
+      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
+        {product.seller?.phone ? (
+          <Animated.View style={[styles.flex1, { transform: [{ scale: whatsappScale }] }]}>
+            <Pressable
+              style={styles.whatsappBtn}
+              onPress={handleWhatsApp}
+              onPressIn={() => press(whatsappScale)}
+              onPressOut={() => release(whatsappScale)}
+              android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
+            >
+              <Ionicons name="logo-whatsapp" size={20} color={Colors.white} />
+              <Text style={styles.whatsappText}>Contactar por WhatsApp</Text>
+            </Pressable>
+          </Animated.View>
+        ) : null}
+
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.surface },
+  header: {
+    backgroundColor: Colors.headerBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 12,
+    gap: 4,
+  },
+  headerBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: {
+    flex: 1,
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  mainImageContainer: {
+    width: '100%',
+    height: IMAGE_HEIGHT,
+    backgroundColor: Colors.surfaceElevated,
+    position: 'relative',
+  },
+  mainImage: { width: '100%', height: '100%' },
+  imagePlaceholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.divider },
+  heartBtn: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  thumbnails: { paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
+  thumb: {
+    width: 62,
+    height: 62,
+    borderRadius: 10,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: Colors.border,
+  },
+  thumbActive: { borderColor: Colors.accent },
+  thumbImage: { width: '100%', height: '100%' },
+  infoContainer: { padding: 16, gap: 14 },
+  productName: {
+    fontSize: Math.min(width * 0.053, 20),
+    fontWeight: '800',
+    color: Colors.textPrimary,
+    lineHeight: 26,
+  },
+  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  price: { fontSize: 20, fontWeight: '800', color: Colors.accent },
+  originalPrice: { fontSize: 14, color: Colors.textLight, textDecorationLine: 'line-through' },
+  discountBadge: {
+    backgroundColor: '#FDECEA',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  discountText: { fontSize: 11, fontWeight: '700', color: Colors.error },
+  tagsRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  stockBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#E8F5E9',
+    borderRadius: 100,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  stockText: { fontSize: 12, fontWeight: '600', color: Colors.success },
+  descLabel: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
+  desc: { fontSize: 14, color: Colors.textSecondary, lineHeight: 22, marginTop: -6 },
+  note: {
+    fontSize: 12,
+    color: Colors.textLight,
+    fontStyle: 'italic',
+    lineHeight: 18,
+    textAlign: 'center',
+    paddingHorizontal: 8,
+  },
+  similarSection: { gap: 12 },
+  similarTitle: { fontSize: 16, fontWeight: '800', color: Colors.textPrimary },
+  similarScroll: { gap: 12, paddingRight: 4 },
+  similarItem: { width: 100, gap: 6 },
+  similarImage: { width: 100, height: 80, borderRadius: 10, backgroundColor: Colors.divider },
+  similarName: { fontSize: 12, fontWeight: '600', color: Colors.textPrimary, lineHeight: 16 },
+  similarPrice: { fontSize: 12, color: Colors.textSecondary },
+  bottomBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: Colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: Colors.divider,
+    paddingTop: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  flex1: { flex: 1 },
+  whatsappBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.whatsapp,
+    borderRadius: 14,
+    height: 52,
+    overflow: 'hidden',
+    shadowColor: Colors.whatsapp,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  whatsappText: { color: Colors.white, fontSize: 14, fontWeight: '700' },
+  favBtnWrap: {},
+  favBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  favBtnActive: { borderColor: Colors.favorite, backgroundColor: '#FDECEA' },
+  errorContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    padding: 32,
+    backgroundColor: Colors.background,
+  },
+  errorTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
+  errorSub: { fontSize: 14, color: Colors.textSecondary, textAlign: 'center', lineHeight: 20 },
+  errorBtn: {
+    backgroundColor: Colors.accent,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 28,
+    marginTop: 4,
+  },
+  errorBtnText: { color: Colors.textPrimary, fontWeight: '700', fontSize: 15 },
+});

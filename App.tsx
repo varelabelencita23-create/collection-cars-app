@@ -17,7 +17,7 @@ export default function App() {
       })
       .catch(err => {
         console.error(err);
-        setMensaje('❌ Error: No se pudo conectar con el Backend');
+        setMensaje('Error: No se pudo conectar con el Backend');
         setLoading(false);
       });
   }, []);

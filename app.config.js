@@ -49,7 +49,7 @@ module.exports = ({ config }) => ({
     bundler: 'metro',
   },
   extra: {
-    apiUrl: process.env.API_URL ?? 'http://10.0.2.2:3000',
+    apiUrl: process.env.API_URL ?? 'https://collection-cars-api-production.up.railway.app',
     googleClientId: process.env.GOOGLE_CLIENT_ID_EXPO,
     eas: {
       projectId: '',

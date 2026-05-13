@@ -143,8 +143,8 @@ export default function LoginScreen() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleLogin = () => { if (validateLogin()) login({ email: loginEmail.trim(), password: loginPassword }); };
-  const handleRegister = () => { if (validateRegister()) register({ name: regName.trim(), email: regEmail.trim(), password: regPassword, role: 'buyer' }); };
+  const handleLogin = () => { console.log('Attempting to connect to:', Config.API_BASE_URL); if (validateLogin()) login({ email: loginEmail.trim(), password: loginPassword }); };
+  const handleRegister = () => { console.log('Attempting to connect to:', Config.API_BASE_URL); if (validateRegister()) register({ name: regName.trim(), email: regEmail.trim(), password: regPassword, role: 'buyer' }); };
 
   const animPress = (anim: Animated.Value) =>
     Animated.spring(anim, { toValue: 0.95, useNativeDriver: true, friction: 8 }).start();

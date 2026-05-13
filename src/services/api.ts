@@ -19,6 +19,12 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 api.interceptors.response.use(
   (response: AxiosResponse) => response,
   (error: AxiosError) => {
+    console.log('=== API ERROR ===');
+    console.log('URL:', error.config?.url);
+    console.log('Status:', error.response?.status);
+    console.log('Data:', JSON.stringify(error.response?.data));
+    console.log('Message:', error.message);
+    console.log('================');
     if (error.response?.status === 401) {
       useAuthStore.getState().logout();
     }

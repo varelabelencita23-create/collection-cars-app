@@ -1,25 +1,72 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { sellerService, SellerRequestPayload } from '../services/seller.service';
+import { ImagePickerAsset } from 'expo-image-picker';
+import api from '../services/api';
+
+export interface SellerRequestFormData {
+  businessName: string;
+  description: string;
+  experience: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  instagram?: string;
+  facebook?: string;
+  tiktok?: string;
+  cedulaPhoto: ImagePickerAsset;
+  productPhoto1: ImagePickerAsset;
+  productPhoto2: ImagePickerAsset;
+}
+
+function toFile(asset: ImagePickerAsset, fieldName: string) {
+  const filename = asset.uri.split('/').pop() ?? `${fieldName}.jpg`;
+  const ext = filename.split('.').pop()?.toLowerCase() ?? 'jpg';
+  return {
+    uri: asset.uri,
+    type: asset.mimeType ?? `image/${ext}`,
+    name: filename,
+  };
+}
 
 export function useSellerRequest() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
-  const submit = async (payload: SellerRequestPayload) => {
+  const submit = async (data: SellerRequestFormData) => {
     setLoading(true);
     setError(null);
     try {
-      await sellerService.submitRequest(payload);
+      const fd = new FormData();
+
+      fd.append('businessName', data.businessName);
+      fd.append('description', data.description);
+      fd.append('experience', data.experience);
+      fd.append('contactName', data.contactName);
+      fd.append('contactEmail', data.contactEmail);
+      fd.append('contactPhone', data.contactPhone);
+      if (data.instagram?.trim()) fd.append('instagram', data.instagram.trim());
+      if (data.facebook?.trim()) fd.append('facebook', data.facebook.trim());
+      if (data.tiktok?.trim()) fd.append('tiktok', data.tiktok.trim());
+
+      fd.append('idDocument', toFile(data.cedulaPhoto, 'cedula') as any);
+      fd.append('productPhoto1', toFile(data.productPhoto1, 'product1') as any);
+      fd.append('productPhoto2', toFile(data.productPhoto2, 'product2') as any);
+
+      for (const [key, value] of (fd as any).entries()) {
+        console.log('FormData key:', key, '| type:', typeof value);
+      }
+
+      await api.post('/seller-requests', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
       setSuccess(true);
-      setTimeout(() => router.back(), 1500);
+      setTimeout(() => router.back(), 2200);
     } catch (err: unknown) {
-      const msg =
-        err && typeof err === 'object' && 'response' in err
-          ? ((err as { response?: { data?: { message?: string } } }).response?.data?.message ?? null)
-          : null;
-      setError(msg ?? 'Error al enviar la solicitud. Intentá de nuevo.');
+      const e = err as any;
+      const msg = e?.response?.data?.message;
+      setError(Array.isArray(msg) ? msg[0] : (msg ?? 'Error al enviar la solicitud. Intentá de nuevo.'));
     } finally {
       setLoading(false);
     }

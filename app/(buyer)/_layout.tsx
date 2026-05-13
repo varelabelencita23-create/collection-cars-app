@@ -1,15 +1,13 @@
-import React, { createContext, useState } from 'react';
+import React, { useState } from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { View, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
 import { useFavorites } from '../../src/hooks/useFavorites';
+import { FavoritesContext } from '../../src/context/FavoritesContext';
 
-export const FavoritesContext = createContext<{
-  favorites: string[];
-  toggleFavorite: (id: string) => void;
-}>({ favorites: [], toggleFavorite: () => {} });
+export { FavoritesContext };
 
 function TabIcon({ name, outlineName, focused }: { name: keyof typeof Ionicons.glyphMap; outlineName: keyof typeof Ionicons.glyphMap; focused: boolean }) {
   return (

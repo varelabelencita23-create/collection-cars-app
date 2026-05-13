@@ -9,6 +9,12 @@ import {
   Alert,
   RefreshControl,
   Dimensions,
+  Modal,
+  ScrollView,
+  Image,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +24,9 @@ import { sellerService } from '../../src/services/seller.service';
 import { formatDateES } from '../../src/utils/formatDate';
 import { useFocusEffect } from 'expo-router';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
+const ADMIN_BG = '#37474F';
+const ADMIN_ACCENT = '#FDC010';
 
 interface SellerRequest {
   _id: string;
@@ -30,88 +38,620 @@ interface SellerRequest {
   experience: string;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
+  idDocumentUrl?: string;
+  productPhoto1?: string;
+  productPhoto2?: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  tiktokUrl?: string;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function timeAgo(dateStr: string): string {
+  const ms = Date.now() - new Date(dateStr).getTime();
+  const mins = Math.floor(ms / 60000);
+  if (mins < 1) return 'ahora';
+  if (mins < 60) return `hace ${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `hace ${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return 'ayer';
+  if (days < 30) return `hace ${days}d`;
+  return formatDateES(dateStr);
+}
+
+function extractHandle(url?: string): string | null {
+  if (!url) return null;
+  const clean = url.replace(/\/$/, '');
+  const part = clean.split('/').pop() ?? '';
+  if (!part || part.startsWith('http')) return null;
+  return part.startsWith('@') ? part : `@${part}`;
 }
 
 const STATUS_CONFIG = {
-  pending:  { label: 'Pendiente', color: Colors.accent,   bg: '#FFFBEB', icon: 'time-outline' as const },
-  approved: { label: 'Aprobado',  color: Colors.success,  bg: '#F0FFF4', icon: 'checkmark-circle-outline' as const },
-  rejected: { label: 'Rechazado', color: Colors.error,    bg: '#FFF0F0', icon: 'close-circle-outline' as const },
+  pending: {
+    label: 'Revisión pendiente',
+    bandBg: ADMIN_ACCENT,
+    bandText: ADMIN_BG,
+    icon: 'time-outline' as const,
+    color: ADMIN_ACCENT,
+    badgeBg: '#FFFBEB',
+  },
+  approved: {
+    label: 'Aprobado',
+    bandBg: '#1B5E20',
+    bandText: '#fff',
+    icon: 'checkmark-circle-outline' as const,
+    color: '#2E7D32',
+    badgeBg: '#F1F8E9',
+  },
+  rejected: {
+    label: 'Rechazado',
+    bandBg: '#B71C1C',
+    bandText: '#fff',
+    icon: 'close-circle-outline' as const,
+    color: '#C62828',
+    badgeBg: '#FFF0F0',
+  },
 };
+
+// ─── Zoom image modal ─────────────────────────────────────────────────────────
+
+function ZoomModal({ uri, onClose }: { uri: string; onClose: () => void }) {
+  return (
+    <Modal visible animationType="fade" transparent statusBarTranslucent>
+      <View style={zoom.overlay}>
+        <TouchableOpacity
+          style={zoom.closeBtn}
+          onPress={onClose}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="close-circle" size={38} color="#fff" />
+        </TouchableOpacity>
+        <Image source={{ uri }} style={zoom.image} resizeMode="contain" />
+      </View>
+    </Modal>
+  );
+}
+
+const zoom = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.96)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeBtn: { position: 'absolute', top: 52, right: 16, zIndex: 10 },
+  image: { width, height: height * 0.78 },
+});
+
+// ─── Detail modal ─────────────────────────────────────────────────────────────
+
+function DetailModal({
+  item,
+  onClose,
+  onApproved,
+  onRejected,
+}: {
+  item: SellerRequest;
+  onClose: () => void;
+  onApproved: (id: string) => void;
+  onRejected: (id: string) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const cfg = STATUS_CONFIG[item.status] ?? STATUS_CONFIG.pending;
+  const [zoomUri, setZoomUri] = useState<string | null>(null);
+  const [showRejectForm, setShowRejectForm] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [acting, setActing] = useState(false);
+
+  const productPhotos = [item.productPhoto1, item.productPhoto2].filter(Boolean) as string[];
+
+  const handleApprove = () => {
+    Alert.alert(
+      'Aprobar solicitud',
+      `¿Confirmar la aprobación de "${item.businessName}"?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Aprobar',
+          onPress: async () => {
+            setActing(true);
+            try {
+              await sellerService.approveRequest(item._id);
+              onApproved(item._id);
+              onClose();
+            } catch {
+              Alert.alert('Error', 'No se pudo aprobar la solicitud.');
+            } finally {
+              setActing(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleReject = async () => {
+    setActing(true);
+    try {
+      await sellerService.rejectRequest(item._id, rejectReason.trim() || undefined);
+      onRejected(item._id);
+      onClose();
+    } catch {
+      Alert.alert('Error', 'No se pudo rechazar la solicitud.');
+    } finally {
+      setActing(false);
+    }
+  };
+
+  return (
+    <Modal visible animationType="slide" statusBarTranslucent>
+      {zoomUri ? <ZoomModal uri={zoomUri} onClose={() => setZoomUri(null)} /> : null}
+
+      <View style={[det.container, { paddingTop: insets.top }]}>
+        <View style={det.header}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={det.closeBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close" size={22} color="#fff" />
+          </TouchableOpacity>
+          <Text style={det.headerTitle} numberOfLines={1}>{item.businessName}</Text>
+          <View style={[det.statusBadge, { backgroundColor: cfg.badgeBg, borderColor: cfg.color }]}>
+            <Ionicons name={cfg.icon} size={12} color={cfg.color} />
+            <Text style={[det.statusText, { color: cfg.color }]}>{cfg.label}</Text>
+          </View>
+        </View>
+
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView
+            contentContainerStyle={[det.scroll, { paddingBottom: insets.bottom + 130 }]}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {item.idDocumentUrl ? (
+              <View style={det.section}>
+                <Text style={det.sectionTitle}>Cédula / DNI</Text>
+                <TouchableOpacity
+                  onPress={() => setZoomUri(item.idDocumentUrl!)}
+                  activeOpacity={0.88}
+                  style={{ position: 'relative' }}
+                >
+                  <Image
+                    source={{ uri: item.idDocumentUrl }}
+                    style={det.cedulaImg}
+                    resizeMode="cover"
+                  />
+                  <View style={det.zoomHint}>
+                    <Ionicons name="search-outline" size={13} color="#fff" />
+                    <Text style={det.zoomHintText}>Toca para ampliar</Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            {productPhotos.length > 0 ? (
+              <View style={det.section}>
+                <Text style={det.sectionTitle}>Fotos de productos</Text>
+                <View style={det.photoRow}>
+                  {productPhotos.map((uri, i) => (
+                    <TouchableOpacity
+                      key={uri}
+                      onPress={() => setZoomUri(uri)}
+                      activeOpacity={0.88}
+                      style={det.photoWrap}
+                    >
+                      <Image source={{ uri }} style={det.productPhoto} resizeMode="cover" />
+                      <Text style={det.photoLabel}>Foto {i + 1}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {(item.instagramUrl || item.facebookUrl || item.tiktokUrl) ? (
+              <View style={det.section}>
+                <Text style={det.sectionTitle}>Redes sociales</Text>
+                {item.instagramUrl ? (
+                  <View style={det.socialRow}>
+                    <Ionicons name="logo-instagram" size={20} color="#C13584" />
+                    <Text style={det.socialText} numberOfLines={1}>{item.instagramUrl}</Text>
+                  </View>
+                ) : null}
+                {item.facebookUrl ? (
+                  <View style={det.socialRow}>
+                    <Ionicons name="logo-facebook" size={20} color="#1877F2" />
+                    <Text style={det.socialText} numberOfLines={1}>{item.facebookUrl}</Text>
+                  </View>
+                ) : null}
+                {item.tiktokUrl ? (
+                  <View style={det.socialRow}>
+                    <Ionicons name="logo-tiktok" size={20} color="#010101" />
+                    <Text style={det.socialText} numberOfLines={1}>{item.tiktokUrl}</Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            <View style={det.section}>
+              <Text style={det.sectionTitle}>Información de contacto</Text>
+              <View style={det.infoRow}>
+                <Ionicons name="person-outline" size={16} color={Colors.textSecondary} />
+                <Text style={det.infoText}>{item.contactName}</Text>
+              </View>
+              <View style={det.infoRow}>
+                <Ionicons name="mail-outline" size={16} color={Colors.textSecondary} />
+                <Text style={det.infoText}>{item.email}</Text>
+              </View>
+              {item.phone ? (
+                <View style={det.infoRow}>
+                  <Ionicons name="call-outline" size={16} color={Colors.textSecondary} />
+                  <Text style={det.infoText}>{item.phone}</Text>
+                </View>
+              ) : null}
+              <View style={det.infoRow}>
+                <Ionicons name="calendar-outline" size={16} color={Colors.textSecondary} />
+                <Text style={det.infoText}>
+                  {item.createdAt ? formatDateES(item.createdAt) : '—'}
+                </Text>
+              </View>
+            </View>
+
+            {item.description ? (
+              <View style={det.section}>
+                <Text style={det.sectionTitle}>Descripción del negocio</Text>
+                <Text style={det.bodyText}>{item.description}</Text>
+              </View>
+            ) : null}
+
+            {item.experience ? (
+              <View style={det.section}>
+                <Text style={det.sectionTitle}>Experiencia</Text>
+                <Text style={det.bodyText}>{item.experience}</Text>
+              </View>
+            ) : null}
+
+            {showRejectForm ? (
+              <View style={det.rejectForm}>
+                <Text style={det.rejectLabel}>Motivo del rechazo (opcional)</Text>
+                <TextInput
+                  style={det.rejectInput}
+                  placeholder="Explicá el motivo al solicitante..."
+                  placeholderTextColor={Colors.textLight}
+                  value={rejectReason}
+                  onChangeText={setRejectReason}
+                  multiline
+                  numberOfLines={3}
+                  textAlignVertical="top"
+                  editable={!acting}
+                />
+                <View style={det.rejectFormActions}>
+                  <TouchableOpacity
+                    style={det.cancelRejectBtn}
+                    onPress={() => { setShowRejectForm(false); setRejectReason(''); }}
+                    disabled={acting}
+                  >
+                    <Text style={det.cancelRejectText}>Volver</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[det.confirmRejectBtn, acting && { opacity: 0.6 }]}
+                    onPress={handleReject}
+                    disabled={acting}
+                  >
+                    <Ionicons name="close" size={16} color="#fff" />
+                    <Text style={det.confirmRejectText}>Confirmar rechazo</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+          </ScrollView>
+
+          {item.status === 'pending' && !showRejectForm ? (
+            <View style={[det.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+              <TouchableOpacity
+                style={[det.rejectBtn, acting && { opacity: 0.6 }]}
+                onPress={() => setShowRejectForm(true)}
+                disabled={acting}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="close" size={18} color={Colors.error} />
+                <Text style={det.rejectBtnText}>Rechazar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[det.approveBtn, acting && { opacity: 0.6 }]}
+                onPress={handleApprove}
+                disabled={acting}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="checkmark" size={18} color="#fff" />
+                <Text style={det.approveBtnText}>Aprobar</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
+
+const det = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: {
+    backgroundColor: ADMIN_BG,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 10,
+  },
+  closeBtn: { padding: 2 },
+  headerTitle: { flex: 1, color: '#fff', fontSize: 15, fontWeight: '700' },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  statusText: { fontSize: 11, fontWeight: '700' },
+  scroll: { padding: 16, gap: 0 },
+  section: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 16,
+    marginBottom: 12,
+    gap: 10,
+  },
+  sectionTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: ADMIN_BG,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  cedulaImg: { width: '100%', height: 210, borderRadius: 10 },
+  zoomHint: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  zoomHintText: { color: '#fff', fontSize: 11 },
+  photoRow: { flexDirection: 'row', gap: 10 },
+  photoWrap: { flex: 1, gap: 4 },
+  productPhoto: { width: '100%', height: 165, borderRadius: 10 },
+  photoLabel: { fontSize: 11, color: Colors.textSecondary, textAlign: 'center' },
+  socialRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  socialText: { fontSize: 13, color: Colors.textPrimary, flex: 1 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  infoText: { fontSize: 13, color: Colors.textPrimary, flex: 1 },
+  bodyText: { fontSize: 13, color: Colors.textSecondary, lineHeight: 20 },
+  rejectForm: {
+    backgroundColor: '#FFF5F5',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#FFCDD2',
+    padding: 16,
+    gap: 10,
+    marginBottom: 12,
+  },
+  rejectLabel: { fontSize: 13, fontWeight: '700', color: Colors.error },
+  rejectInput: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#FFCDD2',
+    padding: 12,
+    fontSize: 13,
+    color: Colors.textPrimary,
+    minHeight: 80,
+  },
+  rejectFormActions: { flexDirection: 'row', gap: 10 },
+  cancelRejectBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelRejectText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  confirmRejectBtn: {
+    flex: 2,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: Colors.error,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  confirmRejectText: { fontSize: 13, fontWeight: '700', color: '#fff' },
+  footer: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: Colors.divider,
+    backgroundColor: '#fff',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    gap: 10,
+  },
+  rejectBtn: {
+    flex: 1,
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: Colors.error,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  rejectBtnText: { fontSize: 14, fontWeight: '700', color: Colors.error },
+  approveBtn: {
+    flex: 2,
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: Colors.success,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  approveBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+});
+
+// ─── Request card (new design) ────────────────────────────────────────────────
 
 function RequestCard({
   item,
+  onViewDetail,
   onApprove,
   onReject,
+  acting,
 }: {
   item: SellerRequest;
-  onApprove: (id: string) => void;
-  onReject: (id: string) => void;
+  onViewDetail: (item: SellerRequest) => void;
+  onApprove: (item: SellerRequest) => void;
+  onReject: (item: SellerRequest) => void;
+  acting: boolean;
 }) {
   const cfg = STATUS_CONFIG[item.status] ?? STATUS_CONFIG.pending;
+  const initials = item.contactName
+    ? item.contactName.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()
+    : '?';
+  const socialHandle =
+    extractHandle(item.instagramUrl) ??
+    extractHandle(item.facebookUrl) ??
+    extractHandle(item.tiktokUrl);
 
   return (
     <View style={styles.card}>
-      {/* Header row */}
-      <View style={styles.cardHeader}>
-        <View style={styles.cardIconWrap}>
-          <Ionicons name="storefront-outline" size={20} color={Colors.primaryMid} />
+      {/* Status band */}
+      <View style={[styles.band, { backgroundColor: cfg.bandBg }]}>
+        <View style={styles.bandLeft}>
+          <Ionicons name={cfg.icon} size={14} color={cfg.bandText} />
+          <Text style={[styles.bandLabel, { color: cfg.bandText }]}>{cfg.label}</Text>
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.businessName} numberOfLines={1}>{item.businessName}</Text>
-          <Text style={styles.contactName}>{item.contactName}</Text>
-        </View>
-        <View style={[styles.statusBadge, { backgroundColor: cfg.bg, borderColor: cfg.color }]}>
-          <Ionicons name={cfg.icon} size={12} color={cfg.color} />
-          <Text style={[styles.statusText, { color: cfg.color }]}>{cfg.label}</Text>
-        </View>
-      </View>
-
-      {/* Details */}
-      <View style={styles.details}>
-        <View style={styles.detailRow}>
-          <Ionicons name="mail-outline" size={13} color={Colors.textLight} />
-          <Text style={styles.detailText} numberOfLines={1}>{item.email}</Text>
-        </View>
-        {item.phone ? (
-          <View style={styles.detailRow}>
-            <Ionicons name="call-outline" size={13} color={Colors.textLight} />
-            <Text style={styles.detailText}>{item.phone}</Text>
-          </View>
-        ) : null}
-        {item.description ? (
-          <Text style={styles.description} numberOfLines={2}>{item.description}</Text>
-        ) : null}
-        <Text style={styles.dateText}>
-          Enviado: {item.createdAt ? formatDateES(item.createdAt) : '—'}
+        <Text style={[styles.bandTime, { color: cfg.bandText }]}>
+          {item.createdAt ? timeAgo(item.createdAt) : '—'}
         </Text>
       </View>
 
-      {/* Actions */}
-      {item.status === 'pending' && (
-        <View style={styles.actions}>
+      {/* Card body */}
+      <View style={styles.cardBody}>
+        {/* Title row */}
+        <View style={styles.titleRow}>
+          <View style={styles.avatarCircle}>
+            <Text style={styles.avatarInitials}>{initials}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.businessName} numberOfLines={1}>
+              {item.businessName}
+            </Text>
+            <Text style={styles.businessEmail} numberOfLines={1}>
+              {item.email}
+            </Text>
+          </View>
           <TouchableOpacity
-            style={[styles.actionBtn, styles.rejectBtn]}
-            onPress={() => onReject(item._id)}
-            activeOpacity={0.8}
+            onPress={() => onViewDetail(item)}
+            style={styles.expandBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name="close" size={16} color={Colors.error} />
-            <Text style={[styles.actionText, { color: Colors.error }]}>Rechazar</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.approveBtn]}
-            onPress={() => onApprove(item._id)}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="checkmark" size={16} color={Colors.white} />
-            <Text style={[styles.actionText, { color: Colors.white }]}>Aprobar</Text>
+            <Ionicons name="open-outline" size={18} color={ADMIN_BG} />
           </TouchableOpacity>
         </View>
-      )}
+
+        {/* Info chips */}
+        <View style={styles.chipsRow}>
+          <View style={styles.chip}>
+            <Ionicons name="person-outline" size={13} color={Colors.textSecondary} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.chipLabel}>Dueño/a</Text>
+              <Text style={styles.chipValue} numberOfLines={1}>{item.contactName}</Text>
+            </View>
+          </View>
+          {socialHandle ? (
+            <View style={styles.chip}>
+              <Ionicons name="globe-outline" size={13} color={Colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.chipLabel}>Redes</Text>
+                <Text style={styles.chipValue} numberOfLines={1}>{socialHandle}</Text>
+              </View>
+            </View>
+          ) : item.phone ? (
+            <View style={styles.chip}>
+              <Ionicons name="call-outline" size={13} color={Colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.chipLabel}>Teléfono</Text>
+                <Text style={styles.chipValue} numberOfLines={1}>{item.phone}</Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Description */}
+        {item.description ? (
+          <Text style={styles.description} numberOfLines={2}>
+            {item.description}
+          </Text>
+        ) : null}
+
+        {/* Inline actions for pending */}
+        {item.status === 'pending' ? (
+          <View style={styles.actionRow}>
+            <TouchableOpacity
+              style={[styles.rejectBtn, acting && { opacity: 0.6 }]}
+              onPress={() => onReject(item)}
+              disabled={acting}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="close-circle-outline" size={16} color="#fff" />
+              <Text style={styles.rejectText}>Rechazar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.approveBtn, acting && { opacity: 0.6 }]}
+              onPress={() => onApprove(item)}
+              disabled={acting}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="checkmark-circle-outline" size={16} color="#fff" />
+              <Text style={styles.approveText}>Aprobar</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
 
-type Filter = 'all' | 'pending' | 'approved' | 'rejected';
+// ─── Main screen ──────────────────────────────────────────────────────────────
+
+type Filter = 'pending' | 'approved' | 'rejected' | 'all';
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'pending', label: 'Pendientes' },
+  { key: 'approved', label: 'Aprobadas' },
+  { key: 'rejected', label: 'Rechazadas' },
+  { key: 'all', label: 'Todas' },
+];
 
 export default function AdminRequestsScreen() {
   const insets = useSafeAreaInsets();
@@ -119,6 +659,8 @@ export default function AdminRequestsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('pending');
+  const [selectedRequest, setSelectedRequest] = useState<SellerRequest | null>(null);
+  const [actingId, setActingId] = useState<string | null>(null);
 
   const loadRequests = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
@@ -135,67 +677,99 @@ export default function AdminRequestsScreen() {
 
   useFocusEffect(useCallback(() => { loadRequests(); }, [loadRequests]));
 
-  const handleApprove = (id: string) => {
-    Alert.alert('Aprobar solicitud', '¿Confirmar aprobación? El usuario pasará a ser vendedor.', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Aprobar',
-        onPress: async () => {
-          try {
-            await sellerService.approveRequest(id);
-            setRequests(prev => prev.map(r => r._id === id ? { ...r, status: 'approved' } : r));
-          } catch {
-            Alert.alert('Error', 'No se pudo aprobar la solicitud.');
-          }
+  const handleApprove = (item: SellerRequest) => {
+    Alert.alert(
+      'Aprobar solicitud',
+      `¿Confirmar la aprobación de "${item.businessName}"?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Aprobar',
+          onPress: async () => {
+            setActingId(item._id);
+            try {
+              await sellerService.approveRequest(item._id);
+              setRequests(prev =>
+                prev.map(r => r._id === item._id ? { ...r, status: 'approved' } : r),
+              );
+            } catch {
+              Alert.alert('Error', 'No se pudo aprobar la solicitud.');
+            } finally {
+              setActingId(null);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
-  const handleReject = (id: string) => {
-    Alert.alert('Rechazar solicitud', '¿Confirmar rechazo de esta solicitud?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Rechazar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await sellerService.rejectRequest(id);
-            setRequests(prev => prev.map(r => r._id === id ? { ...r, status: 'rejected' } : r));
-          } catch {
-            Alert.alert('Error', 'No se pudo rechazar la solicitud.');
-          }
+  const handleReject = (item: SellerRequest) => {
+    Alert.alert(
+      'Rechazar solicitud',
+      `¿Rechazar a "${item.businessName}"? Para agregar un motivo, usá "Ver detalle".`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Rechazar',
+          style: 'destructive',
+          onPress: async () => {
+            setActingId(item._id);
+            try {
+              await sellerService.rejectRequest(item._id, undefined);
+              setRequests(prev =>
+                prev.map(r => r._id === item._id ? { ...r, status: 'rejected' } : r),
+              );
+            } catch {
+              Alert.alert('Error', 'No se pudo rechazar la solicitud.');
+            } finally {
+              setActingId(null);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
-  const filters: { key: Filter; label: string }[] = [
-    { key: 'pending', label: 'Pendientes' },
-    { key: 'approved', label: 'Aprobadas' },
-    { key: 'rejected', label: 'Rechazadas' },
-    { key: 'all', label: 'Todas' },
-  ];
+  const handleApprovedFromModal = (id: string) => {
+    setRequests(prev => prev.map(r => r._id === id ? { ...r, status: 'approved' } : r));
+  };
+
+  const handleRejectedFromModal = (id: string) => {
+    setRequests(prev => prev.map(r => r._id === id ? { ...r, status: 'rejected' } : r));
+  };
 
   const filtered = filter === 'all' ? requests : requests.filter(r => r.status === filter);
   const pendingCount = requests.filter(r => r.status === 'pending').length;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
+      <StatusBar backgroundColor={ADMIN_BG} barStyle="light-content" />
 
+      {selectedRequest ? (
+        <DetailModal
+          item={selectedRequest}
+          onClose={() => setSelectedRequest(null)}
+          onApproved={handleApprovedFromModal}
+          onRejected={handleRejectedFromModal}
+        />
+      ) : null}
+
+      {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Solicitudes de vendedor</Text>
-        {pendingCount > 0 && (
+        <View style={styles.headerLeft}>
+          <Text style={styles.headerTitle}>Solicitudes de vendedor</Text>
+          <Text style={styles.headerSub}>Revisá y gestioná las solicitudes</Text>
+        </View>
+        {pendingCount > 0 ? (
           <View style={styles.headerBadge}>
             <Text style={styles.headerBadgeText}>{pendingCount}</Text>
           </View>
-        )}
+        ) : null}
       </View>
 
       {/* Filter tabs */}
       <View style={styles.filterRow}>
-        {filters.map(f => (
+        {FILTERS.map(f => (
           <TouchableOpacity
             key={f.key}
             style={[styles.filterTab, filter === f.key && styles.filterTabActive]}
@@ -204,6 +778,11 @@ export default function AdminRequestsScreen() {
             <Text style={[styles.filterTabText, filter === f.key && styles.filterTabTextActive]}>
               {f.label}
             </Text>
+            {f.key === 'pending' && pendingCount > 0 ? (
+              <View style={styles.filterBadge}>
+                <Text style={styles.filterBadgeText}>{pendingCount}</Text>
+              </View>
+            ) : null}
           </TouchableOpacity>
         ))}
       </View>
@@ -220,19 +799,27 @@ export default function AdminRequestsScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => loadRequests(true)}
-              tintColor={Colors.accent}
-              colors={[Colors.accent]}
+              tintColor={ADMIN_ACCENT}
+              colors={[ADMIN_ACCENT]}
             />
           }
           renderItem={({ item }) => (
-            <RequestCard item={item} onApprove={handleApprove} onReject={handleReject} />
+            <RequestCard
+              item={item}
+              onViewDetail={setSelectedRequest}
+              onApprove={handleApprove}
+              onReject={handleReject}
+              acting={actingId === item._id}
+            />
           )}
           ListEmptyComponent={
             <View style={styles.empty}>
               <Ionicons name="document-text-outline" size={64} color={Colors.border} />
               <Text style={styles.emptyTitle}>Sin solicitudes</Text>
               <Text style={styles.emptySubtitle}>
-                {filter === 'pending' ? 'No hay solicitudes pendientes.' : 'No hay solicitudes en esta categoría.'}
+                {filter === 'pending'
+                  ? 'No hay solicitudes pendientes.'
+                  : 'No hay solicitudes en esta categoría.'}
               </Text>
             </View>
           }
@@ -243,114 +830,163 @@ export default function AdminRequestsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1, backgroundColor: '#F2F3F7' },
+
   header: {
-    backgroundColor: Colors.headerBg,
+    backgroundColor: ADMIN_BG,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 8,
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
   },
-  headerTitle: { color: Colors.white, fontSize: 17, fontWeight: '700' },
+  headerLeft: { gap: 2 },
+  headerTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  headerSub: { color: 'rgba(255,255,255,0.55)', fontSize: 12 },
   headerBadge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: Colors.accent,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: ADMIN_ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
   },
-  headerBadgeText: { color: Colors.primaryDark, fontSize: 11, fontWeight: '800' },
+  headerBadgeText: { color: ADMIN_BG, fontSize: 13, fontWeight: '800' },
 
   filterRow: {
     flexDirection: 'row',
-    backgroundColor: Colors.surface,
+    backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 6,
   },
   filterTab: {
     flex: 1,
-    paddingVertical: 7,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  filterTabActive: { backgroundColor: Colors.accent },
-  filterTabText: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },
-  filterTabTextActive: { color: Colors.primaryDark, fontWeight: '700' },
-
-  list: { padding: 16, gap: 12 },
-
-  card: {
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    overflow: 'hidden',
-    shadowColor: Colors.primaryDark,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.divider,
+    justifyContent: 'center',
+    paddingVertical: 7,
+    borderRadius: 8,
+    gap: 4,
   },
-  cardIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: Colors.background,
+  filterTabActive: { backgroundColor: ADMIN_ACCENT },
+  filterTabText: { fontSize: 11, fontWeight: '600', color: Colors.textSecondary },
+  filterTabTextActive: { color: ADMIN_BG, fontWeight: '800' },
+  filterBadge: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: ADMIN_BG,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  businessName: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary },
-  contactName: { fontSize: 12, color: Colors.textSecondary },
-  statusBadge: {
+  filterBadgeText: { color: ADMIN_ACCENT, fontSize: 9, fontWeight: '800' },
+
+  list: { padding: 16, gap: 14 },
+
+  // ── Card ──
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    overflow: 'hidden',
+    shadowColor: ADMIN_BG,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  band: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 20,
-    borderWidth: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
-  statusText: { fontSize: 11, fontWeight: '700' },
+  bandLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  bandLabel: { fontSize: 12, fontWeight: '700' },
+  bandTime: { fontSize: 11, fontWeight: '500', opacity: 0.85 },
 
-  details: { padding: 14, gap: 6 },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  detailText: { fontSize: 12, color: Colors.textSecondary, flex: 1 },
-  description: { fontSize: 12, color: Colors.textSecondary, lineHeight: 18, marginTop: 2 },
-  dateText: { fontSize: 11, color: Colors.textLight, marginTop: 2 },
+  cardBody: { padding: 14, gap: 12 },
 
-  actions: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: Colors.divider,
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatarCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: `${ADMIN_BG}14`,
+    borderWidth: 1.5,
+    borderColor: `${ADMIN_BG}20`,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  actionBtn: {
+  avatarInitials: { fontSize: 15, fontWeight: '800', color: ADMIN_BG },
+  businessName: { fontSize: 15, fontWeight: '800', color: ADMIN_BG, lineHeight: 20 },
+  businessEmail: { fontSize: 12, color: Colors.textSecondary, marginTop: 1 },
+  expandBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: `${ADMIN_BG}08`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  chipsRow: { flexDirection: 'row', gap: 8 },
+  chip: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 7,
+    backgroundColor: '#F5F6FA',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: `${ADMIN_BG}08`,
+  },
+  chipLabel: { fontSize: 10, color: Colors.textSecondary, fontWeight: '600', textTransform: 'uppercase' },
+  chipValue: { fontSize: 12, color: ADMIN_BG, fontWeight: '700', marginTop: 1 },
+
+  description: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    lineHeight: 19,
+    borderTopWidth: 1,
+    borderTopColor: `${ADMIN_BG}08`,
+    paddingTop: 10,
+  },
+
+  actionRow: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  rejectBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 11,
+    backgroundColor: '#E53935',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 12,
   },
-  rejectBtn: { borderRightWidth: 1, borderRightColor: Colors.divider },
-  approveBtn: { backgroundColor: Colors.success },
-  actionText: { fontSize: 13, fontWeight: '700' },
+  rejectText: { fontSize: 13, fontWeight: '800', color: '#fff' },
+  approveBtn: {
+    flex: 1.6,
+    height: 44,
+    borderRadius: 11,
+    backgroundColor: '#2E7D32',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  approveText: { fontSize: 13, fontWeight: '800', color: '#fff' },
 
   empty: { alignItems: 'center', paddingVertical: 64, gap: 12, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 17, fontWeight: '700', color: Colors.textPrimary },
-  emptySubtitle: { fontSize: 14, color: Colors.textSecondary, textAlign: 'center' },
+  emptySubtitle: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 22,
+  },
 });

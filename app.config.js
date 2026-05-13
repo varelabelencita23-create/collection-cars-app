@@ -17,6 +17,13 @@ module.exports = ({ config }) => ({
     'expo-router',
     'expo-secure-store',
     [
+      'expo-image-picker',
+      {
+        photosPermission: 'La app accede a tus fotos para subir imágenes de tu negocio.',
+        cameraPermission: 'La app accede a tu cámara para tomar fotos de tu negocio.',
+      },
+    ],
+    [
       'expo-splash-screen',
       {
         backgroundColor: '#1A1A2E',
@@ -42,7 +49,8 @@ module.exports = ({ config }) => ({
     },
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
-    package: 'com.carsapp.collection',
+    package: 'com.carcollection.app',
+    versionCode: 1,
   },
   web: {
     favicon: './assets/favicon.png',
@@ -52,8 +60,8 @@ module.exports = ({ config }) => ({
     apiUrl: process.env.API_URL ?? 'https://collection-cars-api-production.up.railway.app',
     googleClientId: process.env.GOOGLE_CLIENT_ID_EXPO,
     eas: {
-      projectId: '',
-    },
+      projectId: '3dc75a5e-51d6-44a4-a7fa-f50173f1c93d',
+},
   },
   experiments: {
     typedRoutes: true,

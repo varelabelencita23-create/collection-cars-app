@@ -1,0 +1,34 @@
+import api from './api';
+
+export interface Promotion {
+  _id: string;
+  type: 'offer' | 'new_store';
+  imageUrl: string;
+  linkedStoreId?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export const offersService = {
+  getAll: async (type?: 'offer' | 'new_store'): Promise<Promotion[]> => {
+    const params = type ? { type } : {};
+    const { data } = await api.get<{ promotions: Promotion[] }>('/promotions', { params });
+    return data.promotions ?? [];
+  },
+
+  create: async (formData: FormData): Promise<Promotion> => {
+    const { data } = await api.post<{ success: boolean; promotion: Promotion }>('/promotions', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data.promotion;
+  },
+
+  toggle: async (id: string, isActive: boolean): Promise<Promotion> => {
+    const { data } = await api.patch<{ success: boolean; promotion: Promotion }>(`/promotions/${id}`, { isActive });
+    return data.promotion;
+  },
+
+  remove: async (id: string): Promise<void> => {
+    await api.delete(`/promotions/${id}`);
+  },
+};

@@ -11,7 +11,10 @@ export function useAuth() {
     setLoading(true);
     setError(null);
     try {
-      const { user, token } = await authService.login(payload);
+      const response = await authService.login(payload);
+      console.log('[Auth] Login raw response:', JSON.stringify(response));
+      console.log('[Auth] user.role:', response.user?.role);
+      const { user, token } = response;
       setAuth(user, token);
       redirectByRole(user.role);
     } catch (err: unknown) {
@@ -60,6 +63,7 @@ export function useAuth() {
 }
 
 function redirectByRole(role: string) {
+  console.log('[Auth] redirectByRole called with role:', JSON.stringify(role));
   if (role === 'seller') router.replace('/(seller)/home');
   else if (role === 'admin') router.replace('/(admin)/home');
   else router.replace('/(buyer)/home');

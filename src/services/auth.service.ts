@@ -21,6 +21,7 @@ export interface AuthResponse {
 export const authService = {
   login: async (payload: LoginPayload): Promise<AuthResponse> => {
     const { data } = await api.post<AuthResponse>('/auth/login', payload);
+    console.log('[authService] /auth/login raw data:', JSON.stringify(data));
     return data;
   },
 

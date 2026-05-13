@@ -80,7 +80,7 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
         {/* Info */}
         <View style={styles.info}>
           <Text style={styles.name} numberOfLines={2}>{product.name}</Text>
-          <Text style={styles.brand} numberOfLines={1}>{product.brand}</Text>
+          <Text style={styles.brand} numberOfLines={1}>{(product.brand as any)?.name ?? product.brand ?? ''}</Text>
 
           <View style={styles.bottom}>
             <View>

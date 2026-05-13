@@ -23,7 +23,7 @@ export const sellerService = {
     await api.patch(`/seller-requests/${id}/approve`);
   },
 
-  rejectRequest: async (id: string) => {
-    await api.patch(`/seller-requests/${id}/reject`);
+  rejectRequest: async (id: string, reason?: string) => {
+    await api.patch(`/seller-requests/${id}/reject`, reason ? { reason } : undefined);
   },
 };

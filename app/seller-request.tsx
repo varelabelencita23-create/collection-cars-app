@@ -12,53 +12,203 @@ import {
   Animated,
   Pressable,
   Dimensions,
+  Alert,
+  Image,
+  ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../src/constants/colors';
-import { useSellerRequest } from '../src/hooks/useSellerRequest';
+import { useSellerRequest, SellerRequestFormData } from '../src/hooks/useSellerRequest';
 
 const { width } = Dimensions.get('window');
 
+// ── Palette ──────────────────────────────────────────────────────────────────
+const DARK        = '#1A1A2E';
+const DARK_CARD   = '#252545';
+const DARK_INPUT  = '#1E1E3A';
+const ACCENT      = '#FFB800';
+const BORDER      = 'rgba(255,255,255,0.12)';
+const TEXT        = '#FFFFFF';
+const TEXT_SEC    = 'rgba(255,255,255,0.60)';
+const TEXT_HINT   = 'rgba(255,255,255,0.30)';
+const SUCCESS_BG  = 'rgba(76,175,80,0.15)';
+const SUCCESS_CLR = '#66BB6A';
+const ERROR_BG    = 'rgba(239,83,80,0.15)';
+const ERROR_CLR   = '#EF5350';
+
+// ── PhotoSlot ─────────────────────────────────────────────────────────────────
+interface PhotoSlotProps {
+  photo: ImagePicker.ImagePickerAsset | null;
+  label: string;
+  onPress: () => void;
+  height?: number;
+}
+
+function PhotoSlot({ photo, label, onPress, height = 150 }: PhotoSlotProps) {
+  return (
+    <TouchableOpacity style={[styles.photoSlot, { height }]} onPress={onPress} activeOpacity={0.8}>
+      {photo ? (
+        <>
+          <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <View style={styles.photoChangeBadge}>
+            <Ionicons name="camera" size={12} color={DARK} />
+            <Text style={styles.photoChangeBadgeText}>Cambiar</Text>
+          </View>
+        </>
+      ) : (
+        <View style={styles.photoEmpty}>
+          <View style={styles.photoEmptyIcon}>
+            <Ionicons name="camera-outline" size={28} color={ACCENT} />
+          </View>
+          <Text style={styles.photoEmptyLabel}>{label}</Text>
+          <Text style={styles.photoEmptyHint}>Galería o cámara</Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+// ── SocialInput ───────────────────────────────────────────────────────────────
+interface SocialInputProps {
+  icon: keyof typeof Ionicons.glyphMap;
+  placeholder: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  focused: boolean;
+  onFocus: () => void;
+  onBlur: () => void;
+}
+
+function SocialInput({ icon, placeholder, value, onChangeText, focused, onFocus, onBlur }: SocialInputProps) {
+  return (
+    <View style={[styles.socialRow, focused && styles.socialRowFocused]}>
+      <Ionicons name={icon} size={18} color={focused ? ACCENT : TEXT_SEC} />
+      <TextInput
+        style={styles.socialInput}
+        placeholder={placeholder}
+        placeholderTextColor={TEXT_HINT}
+        value={value}
+        onChangeText={onChangeText}
+        autoCapitalize="none"
+        onFocus={onFocus}
+        onBlur={onBlur}
+      />
+    </View>
+  );
+}
+
+// ── Main Screen ───────────────────────────────────────────────────────────────
 export default function SellerRequestScreen() {
   const insets = useSafeAreaInsets();
   const { submit, loading, error, success } = useSellerRequest();
   const submitScale = useRef(new Animated.Value(1)).current;
 
-  const [businessName, setBusinessName] = useState('');
-  const [description, setDescription] = useState('');
-  const [experience, setExperience] = useState('');
-  const [contactName, setContactName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('+593');
-  const [focused, setFocused] = useState<string | null>(null);
+  // Text fields
+  const [businessName, setBusinessName]   = useState('');
+  const [description, setDescription]     = useState('');
+  const [experience, setExperience]       = useState('');
+  const [contactName, setContactName]     = useState('');
+  const [contactEmail, setContactEmail]   = useState('');
+  const [contactPhone, setContactPhone]   = useState('+593');
+  // Social (optional)
+  const [instagram, setInstagram]         = useState('');
+  const [facebook, setFacebook]           = useState('');
+  const [tiktok, setTiktok]               = useState('');
+  // Photos
+  const [cedulaPhoto, setCedulaPhoto]     = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [productPhoto1, setProductPhoto1] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [productPhoto2, setProductPhoto2] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  // UI
+  const [focused, setFocused]   = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const inputStyle = (field: string) => [
+  const f = (field: string) => [
     styles.input,
     focused === field && styles.inputFocused,
   ];
 
-  const press = () =>
-    Animated.spring(submitScale, { toValue: 0.96, useNativeDriver: true, friction: 8 }).start();
-  const release = () =>
-    Animated.spring(submitScale, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
+  const pressIn  = () => Animated.spring(submitScale, { toValue: 0.96, useNativeDriver: true, friction: 8 }).start();
+  const pressOut = () => Animated.spring(submitScale, { toValue: 1,    useNativeDriver: true, friction: 8 }).start();
+
+  // ── Image picker helpers ────────────────────────────────────────────────────
+  const pickFromLibrary = async (setter: (a: ImagePicker.ImagePickerAsset) => void) => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso necesario', 'Permitir acceso a la galería para subir fotos.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.85,
+    });
+    if (!result.canceled && result.assets[0]) setter(result.assets[0]);
+  };
+
+  const pickFromCamera = async (setter: (a: ImagePicker.ImagePickerAsset) => void) => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso necesario', 'Permitir acceso a la cámara para tomar fotos.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.85,
+    });
+    if (!result.canceled && result.assets[0]) setter(result.assets[0]);
+  };
+
+  const showPicker = (setter: (a: ImagePicker.ImagePickerAsset) => void) => {
+    Alert.alert('Agregar foto', 'Elegí cómo querés agregar la foto', [
+      { text: 'Elegir de galería', onPress: () => pickFromLibrary(setter) },
+      { text: 'Tomar foto',        onPress: () => pickFromCamera(setter) },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
+
+  // ── Validation & submit ─────────────────────────────────────────────────────
+  const validate = (): string | null => {
+    if (!businessName.trim())            return 'El nombre del negocio es obligatorio.';
+    if (!description.trim())             return 'La descripción es obligatoria.';
+    if (!experience.trim())              return 'Los años de experiencia son obligatorios.';
+    if (!contactName.trim())             return 'El nombre completo es obligatorio.';
+    if (!contactEmail.trim() || !contactEmail.includes('@')) return 'Ingresá un email válido.';
+    if (!contactPhone.trim())            return 'El teléfono es obligatorio.';
+    if (!cedulaPhoto)                    return 'La foto de cédula es obligatoria.';
+    if (!productPhoto1 || !productPhoto2) return 'Las 2 fotos de productos son obligatorias.';
+    return null;
+  };
 
   const handleSubmit = () => {
-    submit({ businessName, description, experience, contactName, email, phone });
+    const err = validate();
+    if (err) { setFormError(err); return; }
+    setFormError(null);
+    const payload: SellerRequestFormData = {
+      businessName, description, experience, contactName, contactEmail, contactPhone,
+      instagram, facebook, tiktok,
+      cedulaPhoto: cedulaPhoto!,
+      productPhoto1: productPhoto1!,
+      productPhoto2: productPhoto2!,
+    };
+    submit(payload);
   };
+
+  const displayError = formError ?? error;
 
   return (
     <KeyboardAvoidingView
       style={[styles.container, { paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
+      <StatusBar backgroundColor={DARK} barStyle="light-content" />
 
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={22} color={Colors.white} />
+          <Ionicons name="chevron-back" size={22} color={TEXT} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Solicitar ser Vendedor</Text>
         <View style={{ width: 38 }} />
@@ -66,14 +216,14 @@ export default function SellerRequestScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]}
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Why become a seller card */}
+        {/* Info card */}
         <View style={styles.infoCard}>
           <View style={styles.infoHeader}>
             <View style={styles.infoBadge}>
-              <Ionicons name="storefront-outline" size={18} color={Colors.textPrimary} />
+              <Ionicons name="storefront-outline" size={18} color={DARK} />
             </View>
             <Text style={styles.infoTitle}>¿Por qué convertirte en vendedor?</Text>
           </View>
@@ -83,21 +233,21 @@ export default function SellerRequestScreen() {
             'Obtené la insignia de vendedor verificado',
           ].map((item, i) => (
             <View key={i} style={styles.infoItem}>
-              <Ionicons name="checkmark-circle" size={15} color={Colors.success} />
+              <Ionicons name="checkmark-circle" size={15} color={SUCCESS_CLR} />
               <Text style={styles.infoItemText}>{item}</Text>
             </View>
           ))}
         </View>
 
-        {/* Business info */}
+        {/* ── Información Comercial ──────────────────────────────────────── */}
         <Text style={styles.sectionTitle}>Información Comercial</Text>
 
         <View style={styles.fieldGroup}>
           <Text style={styles.label}>Nombre del negocio *</Text>
           <TextInput
-            style={inputStyle('businessName')}
+            style={f('businessName')}
             placeholder="ej. Skyline Collectibles"
-            placeholderTextColor={Colors.textLight}
+            placeholderTextColor={TEXT_HINT}
             value={businessName}
             onChangeText={setBusinessName}
             onFocus={() => setFocused('businessName')}
@@ -108,9 +258,9 @@ export default function SellerRequestScreen() {
         <View style={styles.fieldGroup}>
           <Text style={styles.label}>Descripción del negocio *</Text>
           <TextInput
-            style={[inputStyle('description'), styles.textArea]}
-            placeholder="Cuéntanos sobre tus coleccionables y experiencia..."
-            placeholderTextColor={Colors.textLight}
+            style={[f('description'), styles.textArea]}
+            placeholder="Contanos sobre tus coleccionables y experiencia..."
+            placeholderTextColor={TEXT_HINT}
             value={description}
             onChangeText={setDescription}
             multiline
@@ -124,9 +274,9 @@ export default function SellerRequestScreen() {
         <View style={styles.fieldGroup}>
           <Text style={styles.label}>Años de experiencia *</Text>
           <TextInput
-            style={inputStyle('experience')}
-            placeholder="ej. 5 años"
-            placeholderTextColor={Colors.textLight}
+            style={f('experience')}
+            placeholder="ej. 5 años coleccionando Hot Wheels"
+            placeholderTextColor={TEXT_HINT}
             value={experience}
             onChangeText={setExperience}
             onFocus={() => setFocused('experience')}
@@ -134,15 +284,15 @@ export default function SellerRequestScreen() {
           />
         </View>
 
-        {/* Contact info */}
+        {/* ── Información de Contacto ───────────────────────────────────── */}
         <Text style={styles.sectionTitle}>Información de Contacto</Text>
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Nombre completo</Text>
+          <Text style={styles.label}>Nombre completo *</Text>
           <TextInput
-            style={inputStyle('contactName')}
+            style={f('contactName')}
             placeholder="Tu nombre completo"
-            placeholderTextColor={Colors.textLight}
+            placeholderTextColor={TEXT_HINT}
             value={contactName}
             onChangeText={setContactName}
             onFocus={() => setFocused('contactName')}
@@ -154,13 +304,13 @@ export default function SellerRequestScreen() {
           <View style={[styles.fieldGroup, { flex: 1 }]}>
             <Text style={styles.label}>Email *</Text>
             <TextInput
-              style={inputStyle('email')}
+              style={f('email')}
               placeholder="tu@email.com"
-              placeholderTextColor={Colors.textLight}
+              placeholderTextColor={TEXT_HINT}
               keyboardType="email-address"
               autoCapitalize="none"
-              value={email}
-              onChangeText={setEmail}
+              value={contactEmail}
+              onChangeText={setContactEmail}
               onFocus={() => setFocused('email')}
               onBlur={() => setFocused(null)}
             />
@@ -168,47 +318,147 @@ export default function SellerRequestScreen() {
           <View style={[styles.fieldGroup, { flex: 1 }]}>
             <Text style={styles.label}>Teléfono *</Text>
             <TextInput
-              style={inputStyle('phone')}
+              style={f('phone')}
               placeholder="+593"
-              placeholderTextColor={Colors.textLight}
+              placeholderTextColor={TEXT_HINT}
               keyboardType="phone-pad"
-              value={phone}
-              onChangeText={setPhone}
+              value={contactPhone}
+              onChangeText={setContactPhone}
               onFocus={() => setFocused('phone')}
               onBlur={() => setFocused(null)}
             />
           </View>
         </View>
 
-        {/* Error / Success */}
-        {error ? (
+        {/* ── Redes Sociales ────────────────────────────────────────────── */}
+        <Text style={styles.sectionTitle}>
+          Redes Sociales{' '}
+          <Text style={styles.optionalTag}>(opcional)</Text>
+        </Text>
+
+        <View style={styles.fieldGroup}>
+          <Text style={styles.label}>Instagram</Text>
+          <SocialInput
+            icon="logo-instagram"
+            placeholder="usuario.instagram"
+            value={instagram}
+            onChangeText={setInstagram}
+            focused={focused === 'instagram'}
+            onFocus={() => setFocused('instagram')}
+            onBlur={() => setFocused(null)}
+          />
+        </View>
+
+        <View style={styles.fieldGroup}>
+          <Text style={styles.label}>Facebook</Text>
+          <SocialInput
+            icon="logo-facebook"
+            placeholder="página.facebook"
+            value={facebook}
+            onChangeText={setFacebook}
+            focused={focused === 'facebook'}
+            onFocus={() => setFocused('facebook')}
+            onBlur={() => setFocused(null)}
+          />
+        </View>
+
+        <View style={styles.fieldGroup}>
+          <Text style={styles.label}>TikTok</Text>
+          <SocialInput
+            icon="logo-tiktok"
+            placeholder="usuario.tiktok"
+            value={tiktok}
+            onChangeText={setTiktok}
+            focused={focused === 'tiktok'}
+            onFocus={() => setFocused('tiktok')}
+            onBlur={() => setFocused(null)}
+          />
+        </View>
+
+        {/* ── Cédula de Identidad ───────────────────────────────────────── */}
+        <Text style={styles.sectionTitle}>
+          Cédula de Identidad{' '}
+          <Text style={styles.requiredTag}>*</Text>
+        </Text>
+        <Text style={styles.sectionSubtitle}>
+          Foto nítida del documento en un entorno iluminado
+        </Text>
+
+        <PhotoSlot
+          photo={cedulaPhoto}
+          label="Foto de cédula"
+          height={160}
+          onPress={() => showPicker(setCedulaPhoto)}
+        />
+
+        {/* ── Fotos de Productos ────────────────────────────────────────── */}
+        <Text style={styles.sectionTitle}>
+          Fotos de Productos{' '}
+          <Text style={styles.requiredTag}>* 2 fotos</Text>
+        </Text>
+        <Text style={styles.sectionSubtitle}>
+          Mostrá tus coleccionables con buena iluminación
+        </Text>
+
+        <View style={styles.productPhotosRow}>
+          <View style={{ flex: 1 }}>
+            <PhotoSlot
+              photo={productPhoto1}
+              label="Foto 1"
+              height={140}
+              onPress={() => showPicker(setProductPhoto1)}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <PhotoSlot
+              photo={productPhoto2}
+              label="Foto 2"
+              height={140}
+              onPress={() => showPicker(setProductPhoto2)}
+            />
+          </View>
+        </View>
+
+        {/* ── Error / Success ───────────────────────────────────────────── */}
+        {displayError ? (
           <View style={styles.errorBox}>
-            <Ionicons name="alert-circle-outline" size={15} color={Colors.error} />
-            <Text style={styles.errorText}>{error}</Text>
+            <Ionicons name="alert-circle-outline" size={16} color={ERROR_CLR} />
+            <Text style={styles.errorText}>{displayError}</Text>
           </View>
         ) : null}
 
         {success ? (
           <View style={styles.successBox}>
-            <Ionicons name="checkmark-circle-outline" size={15} color={Colors.success} />
-            <Text style={styles.successText}>¡Solicitud enviada! Te notificaremos pronto.</Text>
+            <Ionicons name="checkmark-circle-outline" size={16} color={SUCCESS_CLR} />
+            <Text style={styles.successText}>
+              ¡Solicitud enviada! Revisaremos tu información y te contactaremos pronto.
+            </Text>
           </View>
         ) : null}
 
-        {/* Submit */}
+        {/* ── Submit ───────────────────────────────────────────────────── */}
         <Animated.View style={{ transform: [{ scale: submitScale }] }}>
           <Pressable
             style={[styles.submitBtn, (loading || success) && styles.submitDisabled]}
             onPress={handleSubmit}
-            onPressIn={press}
-            onPressOut={release}
+            onPressIn={pressIn}
+            onPressOut={pressOut}
             disabled={loading || success}
-            android_ripple={{ color: 'rgba(0,0,0,0.1)', borderless: false }}
+            android_ripple={{ color: 'rgba(0,0,0,0.15)', borderless: false }}
           >
             {loading ? (
-              <Ionicons name="sync-outline" size={20} color={Colors.textPrimary} />
+              <ActivityIndicator size="small" color={DARK} />
             ) : (
-              <Text style={styles.submitText}>{success ? '¡Enviado!' : 'Enviar solicitud'}</Text>
+              <>
+                <Ionicons
+                  name={success ? 'checkmark-circle-outline' : 'send-outline'}
+                  size={18}
+                  color={DARK}
+                />
+                <Text style={styles.submitText}>
+                  {success ? '¡Solicitud enviada!' : 'Enviar solicitud'}
+                </Text>
+              </>
             )}
           </Pressable>
         </Animated.View>
@@ -218,110 +468,175 @@ export default function SellerRequestScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1, backgroundColor: DARK },
+
   header: {
-    backgroundColor: Colors.headerBg,
+    backgroundColor: DARK,
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 14,
     paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
   },
   backBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   headerTitle: {
     flex: 1,
-    color: Colors.white,
+    color: TEXT,
     fontSize: 16,
     fontWeight: '700',
     textAlign: 'center',
   },
+
   scroll: { padding: 16, gap: 16 },
+
+  // Info card
   infoCard: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: DARK_CARD,
     borderRadius: 14,
     padding: 16,
     gap: 10,
     borderWidth: 1,
-    borderColor: '#FDE68A',
+    borderColor: `${ACCENT}40`,
   },
-  infoHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 2,
-  },
+  infoHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 2 },
   infoBadge: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: Colors.accent,
+    backgroundColor: ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  infoTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-    flex: 1,
-    lineHeight: 20,
-  },
+  infoTitle: { fontSize: 14, fontWeight: '700', color: TEXT, flex: 1, lineHeight: 20 },
   infoItem: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingLeft: 2 },
-  infoItemText: { fontSize: 13, color: Colors.textSecondary, flex: 1, lineHeight: 18 },
+  infoItemText: { fontSize: 13, color: TEXT_SEC, flex: 1, lineHeight: 18 },
+
+  // Section headers
   sectionTitle: {
     fontSize: Math.min(width * 0.043, 16),
     fontWeight: '800',
-    color: Colors.textPrimary,
+    color: TEXT,
     marginTop: 4,
   },
+  sectionSubtitle: { fontSize: 12, color: TEXT_SEC, marginTop: -10 },
+  optionalTag: { fontSize: 12, fontWeight: '400', color: TEXT_SEC },
+  requiredTag: { color: ACCENT, fontWeight: '700' },
+
+  // Fields
   fieldGroup: { gap: 6 },
-  label: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  label: { fontSize: 13, fontWeight: '600', color: TEXT_SEC },
   input: {
     height: 50,
-    backgroundColor: Colors.surface,
+    backgroundColor: DARK_INPUT,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: Colors.border,
+    borderColor: BORDER,
     paddingHorizontal: 14,
     fontSize: 14,
-    color: Colors.textPrimary,
+    color: TEXT,
   },
-  inputFocused: {
-    borderColor: Colors.accent,
-    borderWidth: 2,
-  },
+  inputFocused: { borderColor: ACCENT, borderWidth: 2 },
   textArea: { height: 110, paddingTop: 12 },
   twoCol: { flexDirection: 'row', gap: 12 },
-  errorBox: {
+
+  // Social inputs
+  socialRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FDECEA',
-    borderRadius: 10,
-    padding: 12,
+    height: 50,
+    backgroundColor: DARK_INPUT,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: BORDER,
+    paddingHorizontal: 14,
+    gap: 10,
   },
-  errorText: { flex: 1, fontSize: 13, color: Colors.error },
-  successBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#E8F5E9',
-    borderRadius: 10,
-    padding: 12,
-  },
-  successText: { flex: 1, fontSize: 13, color: Colors.success, fontWeight: '600' },
-  submitBtn: {
-    height: 54,
-    backgroundColor: Colors.accent,
+  socialRowFocused: { borderColor: ACCENT, borderWidth: 2 },
+  socialInput: { flex: 1, fontSize: 14, color: TEXT, height: '100%' },
+
+  // Photo slots
+  productPhotosRow: { flexDirection: 'row', gap: 12 },
+  photoSlot: {
+    backgroundColor: DARK_CARD,
     borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: BORDER,
+    borderStyle: 'dashed',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  photoEmpty: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
+  },
+  photoEmptyIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: `${ACCENT}18`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoEmptyLabel: { fontSize: 13, fontWeight: '600', color: TEXT_SEC },
+  photoEmptyHint: { fontSize: 11, color: TEXT_HINT },
+  photoChangeBadge: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: ACCENT,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  photoChangeBadgeText: { fontSize: 11, fontWeight: '700', color: DARK },
+
+  // Error / success
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: ERROR_BG,
+    borderRadius: 10,
+    padding: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: ERROR_CLR,
+  },
+  errorText: { flex: 1, fontSize: 13, color: ERROR_CLR, lineHeight: 18 },
+  successBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: SUCCESS_BG,
+    borderRadius: 10,
+    padding: 14,
+    borderLeftWidth: 3,
+    borderLeftColor: SUCCESS_CLR,
+  },
+  successText: { flex: 1, fontSize: 13, color: SUCCESS_CLR, fontWeight: '600', lineHeight: 18 },
+
+  // Submit
+  submitBtn: {
+    height: 54,
+    backgroundColor: ACCENT,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
     overflow: 'hidden',
-    shadowColor: Colors.accent,
+    shadowColor: ACCENT,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 4,
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
     marginTop: 4,
   },
-  submitDisabled: { opacity: 0.65 },
-  submitText: { color: Colors.textPrimary, fontSize: 16, fontWeight: '800' },
+  submitDisabled: { opacity: 0.60 },
+  submitText: { color: DARK, fontSize: 16, fontWeight: '800' },
 });

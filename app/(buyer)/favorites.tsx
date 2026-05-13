@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
 import { Product } from '../../src/services/products.service';
 import { FavoritesContext } from './_layout';
-import { DEMO_PRODUCTS } from './home';
+import { DEMO_PRODUCTS } from '../../src/constants/demoProducts';
 
 const { width } = Dimensions.get('window');
 const DELETE_WIDTH = 76;

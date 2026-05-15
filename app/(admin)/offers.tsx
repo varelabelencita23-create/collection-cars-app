@@ -17,11 +17,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { offersService, Promotion } from '../../src/services/offers.service';
-import { sellerService } from '../../src/services/seller.service';
+import { storesService, Store } from '../../src/services/stores.service';
 
 const ACCENT = '#FDC010';
 const DARK = '#37474F';
@@ -30,15 +30,9 @@ const MAX_ACTIVE = 4;
 
 type OfferType = 'offer' | 'new_store';
 
-interface ApprovedSeller {
-  _id: string;
-  businessName: string;
-  contactName: string;
-}
-
 // ─── Image picker ─────────────────────────────────────────────────────────────
 
-async function pickImage(): Promise<string | null> {
+async function pickImage(type: OfferType = 'offer'): Promise<string | null> {
   const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (status !== 'granted') {
     Alert.alert('Permiso denegado', 'Se necesita acceso a la galería.');
@@ -48,7 +42,7 @@ async function pickImage(): Promise<string | null> {
     mediaTypes: ['images'],
     quality: 0.85,
     allowsEditing: true,
-    aspect: [16, 9],
+    aspect: type === 'offer' ? [16, 5] : [2, 3],
   });
   return result.canceled ? null : result.assets[0].uri;
 }
@@ -60,8 +54,8 @@ function StorePickerModal({
   onSelect,
   onClose,
 }: {
-  sellers: ApprovedSeller[];
-  onSelect: (s: ApprovedSeller) => void;
+  sellers: Store[];
+  onSelect: (s: Store) => void;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -97,12 +91,12 @@ function StorePickerModal({
                 >
                   <View style={pk.avatar}>
                     <Text style={pk.avatarText}>
-                      {item.businessName.slice(0, 2).toUpperCase()}
+                      {(item.storeInfo?.storeName ?? item.name).slice(0, 2).toUpperCase()}
                     </Text>
                   </View>
                   <View style={pk.rowInfo}>
-                    <Text style={pk.bizName} numberOfLines={1}>{item.businessName}</Text>
-                    <Text style={pk.contactName} numberOfLines={1}>{item.contactName}</Text>
+                    <Text style={pk.bizName} numberOfLines={1}>{item.storeInfo?.storeName ?? item.name}</Text>
+                    <Text style={pk.contactName} numberOfLines={1}>{item.name}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={BORDER} />
                 </TouchableOpacity>
@@ -163,8 +157,8 @@ function CreateModal({
 }) {
   const insets = useSafeAreaInsets();
   const [imageUri, setImageUri] = useState<string | null>(null);
-  const [linkedStore, setLinkedStore] = useState<ApprovedSeller | null>(null);
-  const [sellers, setSellers] = useState<ApprovedSeller[]>([]);
+  const [linkedStore, setLinkedStore] = useState<Store | null>(null);
+  const [sellers, setSellers] = useState<Store[]>([]);
   const [sellersLoading, setSellersLoading] = useState(type === 'new_store');
   const [pickerVisible, setPickerVisible] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -172,18 +166,9 @@ function CreateModal({
 
   React.useEffect(() => {
     if (type !== 'new_store') return;
-    sellerService
-      .getRequests()
-      .then((data: any) => {
-        const list = (Array.isArray(data) ? data : [])
-          .filter((r: any) => r.status === 'approved')
-          .map((r: any) => ({
-            _id: r._id,
-            businessName: r.businessName,
-            contactName: r.contactName,
-          }));
-        setSellers(list);
-      })
+    storesService
+      .getAll()
+      .then(setSellers)
       .catch(() => setSellers([]))
       .finally(() => setSellersLoading(false));
   }, [type]);
@@ -266,10 +251,12 @@ function CreateModal({
 
             {/* Image picker */}
             <View style={cm.fieldGroup}>
-              <Text style={cm.label}>Imagen * (proporción 16:9)</Text>
+              <Text style={cm.label}>
+                {type === 'offer' ? 'Imagen * (proporción 16:5)' : 'Imagen * (proporción 2:3)'}
+              </Text>
               <TouchableOpacity
-                style={cm.imgPicker}
-                onPress={async () => { const uri = await pickImage(); if (uri) setImageUri(uri); }}
+                style={[cm.imgPicker, type === 'new_store' && { aspectRatio: 2 / 3, height: undefined }]}
+                onPress={async () => { const uri = await pickImage(type); if (uri) setImageUri(uri); }}
                 disabled={saving}
                 activeOpacity={0.8}
               >
@@ -285,10 +272,17 @@ function CreateModal({
                   <>
                     <Ionicons name="images-outline" size={38} color={DARK} />
                     <Text style={cm.imgPickerTitle}>Subir imagen</Text>
-                    <Text style={cm.imgPickerSub}>Proporción 16:9 recomendada</Text>
+                    <Text style={cm.imgPickerSub}>
+                      {type === 'offer' ? 'Proporción 16:5 recomendada' : 'Proporción 2:3 recomendada'}
+                    </Text>
                   </>
                 )}
               </TouchableOpacity>
+              <Text style={cm.imgDimHint}>
+                {type === 'offer'
+                  ? '📐 Recomendado: 1200 × 450 px · Ratio 16:5 · JPG/PNG'
+                  : '📐 Recomendado: 600 × 900 px · Ratio 2:3 vertical · JPG/PNG'}
+              </Text>
             </View>
 
             {/* Store selector — only for new_store */}
@@ -308,12 +302,12 @@ function CreateModal({
                       <>
                         <View style={cm.selectorAvatar}>
                           <Text style={cm.selectorAvatarText}>
-                            {linkedStore.businessName.slice(0, 2).toUpperCase()}
+                            {(linkedStore.storeInfo?.storeName ?? linkedStore.name).slice(0, 2).toUpperCase()}
                           </Text>
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={cm.selectorName}>{linkedStore.businessName}</Text>
-                          <Text style={cm.selectorSub}>{linkedStore.contactName}</Text>
+                          <Text style={cm.selectorName}>{linkedStore.storeInfo?.storeName ?? linkedStore.name}</Text>
+                          <Text style={cm.selectorSub}>{linkedStore.name}</Text>
                         </View>
                         <Ionicons name="swap-horizontal-outline" size={18} color={DARK} />
                       </>
@@ -396,6 +390,7 @@ const cm = StyleSheet.create({
   imgOverlayText: { color: '#fff', fontSize: 12, fontWeight: '600' },
   imgPickerTitle: { fontSize: 13, fontWeight: '600', color: DARK },
   imgPickerSub: { fontSize: 11, color: '#546E7A' },
+  imgDimHint: { fontSize: 11, color: '#546E7A', marginTop: 4 },
   storeSelector: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: '#fff', borderRadius: 12, borderWidth: 1.5,
@@ -425,19 +420,18 @@ const cm = StyleSheet.create({
 function PromoCard({
   item,
   activeCount,
-  sellers,
   onToggle,
   onDelete,
   acting,
 }: {
   item: Promotion;
   activeCount: number;
-  sellers: ApprovedSeller[];
   onToggle: (item: Promotion) => void;
   onDelete: (item: Promotion) => void;
   acting: boolean;
 }) {
-  const linkedSeller = sellers.find(s => s._id === item.linkedStoreId);
+  const storeName = item.linkedStoreId?.storeInfo?.storeName;
+  const storeId = item.linkedStoreId?._id;
 
   return (
     <View style={[cd.container, !item.isActive && cd.inactive]}>
@@ -445,16 +439,11 @@ function PromoCard({
 
       <View style={cd.footer}>
         <View style={cd.footerLeft}>
-          {linkedSeller ? (
+          {storeId ? (
             <View style={cd.storeChip}>
               <Ionicons name="storefront-outline" size={11} color={DARK} />
-              <Text style={cd.storeChipText} numberOfLines={1}>{linkedSeller.businessName}</Text>
-            </View>
-          ) : item.linkedStoreId ? (
-            <View style={cd.storeChip}>
-              <Ionicons name="link-outline" size={11} color="#546E7A" />
               <Text style={cd.storeChipText} numberOfLines={1}>
-                ID: {item.linkedStoreId.slice(-8)}
+                {storeName ?? `ID: ${storeId.slice(-8)}`}
               </Text>
             </View>
           ) : null}
@@ -508,7 +497,7 @@ const cd = StyleSheet.create({
     elevation: 2,
   },
   inactive: { opacity: 0.55 },
-  image: { width: '100%', height: 140 },
+  image: { width: '100%', aspectRatio: 16 / 9 },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -531,11 +520,11 @@ const cd = StyleSheet.create({
     borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4,
     backgroundColor: '#F5F5F5', borderWidth: 1, borderColor: BORDER,
   },
-  badgeActive: { backgroundColor: '#F1F8E9', borderColor: '#A5D6A7' },
+  badgeActive: { backgroundColor: '#E1F5EE', borderColor: '#27AE60' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: BORDER },
-  dotActive: { backgroundColor: '#43A047' },
+  dotActive: { backgroundColor: '#27AE60' },
   badgeText: { fontSize: 11, fontWeight: '600', color: '#546E7A' },
-  badgeTextActive: { color: '#2E7D32' },
+  badgeTextActive: { color: '#085041' },
   actions: { flexDirection: 'row', gap: 8 },
   btn: {
     width: 36, height: 36, borderRadius: 10,
@@ -558,30 +547,20 @@ export default function AdminOffersScreen() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<OfferType>('offer');
   const [promotions, setPromotions] = useState<Promotion[]>([]);
-  const [sellers, setSellers] = useState<ApprovedSeller[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [formVisible, setFormVisible] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
+    setLoadError(false);
     try {
-      const [promos, requests] = await Promise.all([
-        offersService.getAll(),
-        sellerService.getRequests().catch(() => []),
-      ]);
+      const promos = await offersService.getAll();
       setPromotions(promos);
-      const approved = (Array.isArray(requests) ? requests : [])
-        .filter((r: any) => r.status === 'approved')
-        .map((r: any) => ({
-          _id: r._id,
-          businessName: r.businessName,
-          contactName: r.contactName,
-        }));
-      setSellers(approved);
     } catch {
-      Alert.alert('Error', 'No se pudieron cargar las publicidades.');
+      setLoadError(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -664,16 +643,21 @@ export default function AdminOffersScreen() {
 
       {/* Header */}
       <View style={s.header}>
-        <View>
-          <Text style={s.headerTitle}>Publicidades</Text>
-          <Text style={s.headerSub}>Banners y tiendas destacadas</Text>
-        </View>
         <TouchableOpacity
-          style={s.addBtn}
-          onPress={() => setFormVisible(true)}
+          style={s.backBtn}
+          onPress={() => router.navigate('/(admin)/profile')}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Ionicons name="add" size={28} color={ACCENT} />
+          <Ionicons name="arrow-back" size={24} color="#fff" />
+        </TouchableOpacity>
+        <Text style={s.headerTitle}>Gestionar publicidades</Text>
+        <TouchableOpacity
+          style={[s.addBtn, filtered.length >= MAX_ACTIVE && { opacity: 0.35 }]}
+          onPress={() => { if (filtered.length < MAX_ACTIVE) setFormVisible(true); }}
+          disabled={filtered.length >= MAX_ACTIVE}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="add" size={28} color={filtered.length >= MAX_ACTIVE ? '#90A4AE' : ACCENT} />
         </TouchableOpacity>
       </View>
 
@@ -694,14 +678,14 @@ export default function AdminOffersScreen() {
       {/* Counter */}
       <View style={s.counterRow}>
         <Text style={s.counterText}>
-          <Text style={[s.counterNum, activeCount >= MAX_ACTIVE && s.counterFull]}>
-            {activeCount}
+          <Text style={[s.counterNum, filtered.length >= MAX_ACTIVE && s.counterFull]}>
+            {filtered.length}
           </Text>
-          {' / '}{MAX_ACTIVE} activas
+          {' / '}{MAX_ACTIVE} imágenes
         </Text>
-        {activeCount >= MAX_ACTIVE ? (
+        {filtered.length >= MAX_ACTIVE ? (
           <View style={s.limitChip}>
-            <Ionicons name="lock-closed-outline" size={11} color="#E65100" />
+            <Ionicons name="lock-closed-outline" size={11} color="#791F1F" />
             <Text style={s.limitChipText}>Límite alcanzado</Text>
           </View>
         ) : null}
@@ -727,18 +711,27 @@ export default function AdminOffersScreen() {
             <PromoCard
               item={item}
               activeCount={activeCount}
-              sellers={sellers}
               onToggle={handleToggle}
               onDelete={handleDelete}
               acting={actingId === item._id}
             />
           )}
           ListEmptyComponent={
-            <View style={s.empty}>
-              <Ionicons name="images-outline" size={64} color="rgba(55,71,79,0.15)" />
-              <Text style={s.emptyTitle}>Sin publicidades</Text>
-              <Text style={s.emptySubtitle}>Tocá el + para agregar la primera.</Text>
-            </View>
+            loadError ? (
+              <View style={s.empty}>
+                <Ionicons name="cloud-offline-outline" size={64} color="rgba(55,71,79,0.15)" />
+                <Text style={s.emptyTitle}>Error de conexión</Text>
+                <Text style={s.emptySubtitle}>
+                  No se pudieron cargar las publicidades.{'\n'}Deslizá hacia abajo para reintentar.
+                </Text>
+              </View>
+            ) : (
+              <View style={s.empty}>
+                <Ionicons name="images-outline" size={64} color="rgba(55,71,79,0.15)" />
+                <Text style={s.emptyTitle}>Sin publicidades</Text>
+                <Text style={s.emptySubtitle}>Tocá el + para agregar la primera.</Text>
+              </View>
+            )
           }
         />
       )}
@@ -753,12 +746,12 @@ const s = StyleSheet.create({
     backgroundColor: DARK,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingHorizontal: 16,
+    height: 56,
+    gap: 8,
   },
-  headerTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  headerSub: { color: 'rgba(255,255,255,0.55)', fontSize: 12, marginTop: 2 },
+  backBtn: { padding: 2 },
+  headerTitle: { flex: 1, color: '#fff', fontSize: 17, fontWeight: '700', textAlign: 'center' },
   addBtn: { padding: 4 },
 
   tabBar: {
@@ -795,19 +788,19 @@ const s = StyleSheet.create({
   },
   counterText: { fontSize: 13, color: '#546E7A', fontWeight: '500' },
   counterNum: { fontSize: 15, fontWeight: '800', color: DARK },
-  counterFull: { color: '#E65100' },
+  counterFull: { color: '#791F1F' },
   limitChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FFF3E0',
+    backgroundColor: '#FCEBEB',
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderWidth: 1,
-    borderColor: '#FFCC80',
+    borderColor: '#791F1F',
   },
-  limitChipText: { fontSize: 11, fontWeight: '700', color: '#E65100' },
+  limitChipText: { fontSize: 11, fontWeight: '700', color: '#791F1F' },
 
   list: { padding: 16, gap: 14 },
 

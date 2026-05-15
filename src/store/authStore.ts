@@ -10,6 +10,8 @@ export interface User {
   avatar?: string;
   phone?: string;
   createdAt?: string;
+  sellerStatus?: 'none' | 'pending' | 'approved' | 'rejected' | 'paused';
+  isActive?: boolean;
 }
 
 interface AuthState {

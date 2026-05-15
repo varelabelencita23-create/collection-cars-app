@@ -17,6 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
 import { useAuthStore } from '../../src/store/authStore';
 import { productsService } from '../../src/services/products.service';
+import { useContext } from 'react';
+import { FavoritesContext } from '../../src/context/FavoritesContext';
 
 const { width } = Dimensions.get('window');
 const ADMIN_BG = '#37474F';
@@ -51,11 +53,12 @@ export default function AdminProfileScreen() {
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuthStore();
   const [productCount, setProductCount] = useState<number | string>('…');
+  const { count: favCount } = useContext(FavoritesContext);
 
   useEffect(() => {
     productsService
       .getMine()
-      .then(res => setProductCount(res.total ?? res.items?.length ?? 0))
+      .then(res => setProductCount(res.total ?? res.products?.length ?? 0))
       .catch(() => setProductCount('—'));
   }, []);
 
@@ -94,6 +97,14 @@ export default function AdminProfileScreen() {
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 90 }]}
           showsVerticalScrollIndicator={false}
         >
+          {/* Cuenta pausada banner */}
+          {(user?.sellerStatus === 'paused' || user?.isActive === false) ? (
+            <View style={styles.pausedBanner}>
+              <Ionicons name="alert-circle-outline" size={18} color="#791F1F" />
+              <Text style={styles.pausedText}>Tu cuenta fue pausada. Contactá al administrador.</Text>
+            </View>
+          ) : null}
+
           {/* Avatar section */}
           <View style={styles.avatarSection}>
             <View style={styles.avatarRing}>
@@ -117,13 +128,8 @@ export default function AdminProfileScreen() {
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
-              <Text style={styles.statValue}>—</Text>
-              <Text style={styles.statLabel}>Ventas</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statValue}>—</Text>
-              <Text style={styles.statLabel}>Calificación</Text>
+              <Text style={styles.statValue}>{favCount}</Text>
+              <Text style={styles.statLabel}>Favoritos</Text>
             </View>
           </View>
 
@@ -246,6 +252,18 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   roleText: { fontSize: 11, fontWeight: '700', color: ADMIN_ACCENT },
+
+  pausedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FCEBEB',
+    borderRadius: 12,
+    padding: 14,
+    borderLeftWidth: 4,
+    borderLeftColor: '#791F1F',
+  },
+  pausedText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#791F1F', lineHeight: 18 },
 
   statsRow: {
     flexDirection: 'row',

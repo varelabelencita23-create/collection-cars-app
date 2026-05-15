@@ -155,7 +155,6 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
       fd.append('brand', selectedBrand!._id);
       fd.append('description', description.trim());
       fd.append('stock', String(Math.max(1, parseInt(stock, 10) || 1)));
-      fd.append('condition', condition);
       photos.forEach((asset, i) => {
         const ext = asset.uri.split('.').pop()?.toLowerCase() ?? 'jpg';
         fd.append('images', {

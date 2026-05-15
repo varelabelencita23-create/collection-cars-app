@@ -1,10 +1,20 @@
 import api from './api';
 
+export interface LinkedStore {
+  _id: string;
+  storeInfo?: {
+    storeName?: string;
+    bannerImage?: string;
+    whatsappNumber?: string;
+    startDate?: string;
+  };
+}
+
 export interface Promotion {
   _id: string;
   type: 'offer' | 'new_store';
   imageUrl: string;
-  linkedStoreId?: string;
+  linkedStoreId?: LinkedStore;
   isActive: boolean;
   createdAt: string;
 }

@@ -1,1 +1,1 @@
-export { default } from '../(seller)/favorites';
+export { default } from '../../src/screens/FavoritesScreen';

@@ -50,7 +50,7 @@ export function useProducts(initialFilters: ProductFilters = {}) {
   }, [filters]);
 
   return {
-    products: Array.isArray(data?.items) ? data!.items : (Array.isArray((data as any)?.products) ? (data as any).products : []),
+    products: Array.isArray(data?.products) ? data!.products : [],
     total: data?.total ?? 0,
     loading,
     refreshing,

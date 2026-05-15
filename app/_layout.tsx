@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ErrorBoundary } from '../src/components/ui/ErrorBoundary';
 
 SplashScreen.preventAutoHideAsync();
@@ -11,6 +12,7 @@ const queryClient = new QueryClient();
 
 export default function RootLayout() {
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <QueryClientProvider client={queryClient}>
     <ErrorBoundary>
       <SafeAreaProvider>
@@ -37,5 +39,6 @@ export default function RootLayout() {
       </SafeAreaProvider>
     </ErrorBoundary>
     </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }

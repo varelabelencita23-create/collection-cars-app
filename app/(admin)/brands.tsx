@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -18,13 +18,16 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { brandsService, Brand } from '../../src/services/brands.service';
 
 const ADMIN_BG = '#37474F';
 const ADMIN_ACCENT = '#FDC010';
+const BORDER = '#CFD8DC';
+
+type SortMode = 'az' | 'za' | 'custom';
 
 // ─── Image picker helper ──────────────────────────────────────────────────────
 
@@ -92,22 +95,22 @@ function BrandFormModal({
   const isEdit = editing !== null;
 
   const [name, setName] = useState(editing?.name ?? '');
-  const [logoUri, setLogoUri] = useState<string | null>(editing?.logo ?? null);
-  const [promoUri, setPromoUri] = useState<string | null>(editing?.promoImage ?? null);
+  const [iconUri, setIconUri] = useState<string | null>(editing?.iconUrl ?? null);
+  const [promoUri, setPromoUri] = useState<string | null>(editing?.promoImageUrl ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async () => {
     if (!name.trim()) { setError('El nombre es obligatorio.'); return; }
-    if (!isEdit && !logoUri) { setError('El logo es obligatorio.'); return; }
+    if (!isEdit && !iconUri) { setError('El logo es obligatorio.'); return; }
     setError(null);
     setSaving(true);
     try {
       let result: Brand;
       if (isEdit) {
-        result = await brandsService.update(editing!._id, name.trim(), logoUri ?? undefined, promoUri ?? undefined);
+        result = await brandsService.update(editing!._id, name.trim(), iconUri ?? undefined, promoUri ?? undefined);
       } else {
-        result = await brandsService.create(name.trim(), logoUri!, promoUri ?? undefined);
+        result = await brandsService.create(name.trim(), iconUri!, promoUri ?? undefined);
       }
       onSaved(result);
       onClose();
@@ -143,7 +146,6 @@ function BrandFormModal({
               </View>
             ) : null}
 
-            {/* Name */}
             <View style={form.fieldGroup}>
               <Text style={form.label}>Nombre de la marca *</Text>
               <TextInput
@@ -156,18 +158,17 @@ function BrandFormModal({
               />
             </View>
 
-            {/* Logo */}
             <View style={form.fieldGroup}>
               <Text style={form.label}>Logo {isEdit ? '' : '*'}</Text>
               <TouchableOpacity
                 style={form.imagePicker}
-                onPress={() => showImageSourceAlert(setLogoUri)}
+                onPress={() => showImageSourceAlert(setIconUri)}
                 disabled={saving}
                 activeOpacity={0.8}
               >
-                {logoUri ? (
+                {iconUri ? (
                   <>
-                    <Image source={{ uri: logoUri }} style={form.imagePreview} resizeMode="cover" />
+                    <Image source={{ uri: iconUri }} style={form.imagePreview} resizeMode="cover" />
                     <View style={form.imageOverlay}>
                       <Ionicons name="camera" size={22} color="#fff" />
                       <Text style={form.imageOverlayText}>Cambiar</Text>
@@ -183,7 +184,6 @@ function BrandFormModal({
               </TouchableOpacity>
             </View>
 
-            {/* Promo image */}
             <View style={form.fieldGroup}>
               <Text style={form.label}>Imagen promocional (opcional)</Text>
               <TouchableOpacity
@@ -199,10 +199,7 @@ function BrandFormModal({
                       <Ionicons name="camera" size={22} color="#fff" />
                       <Text style={form.imageOverlayText}>Cambiar</Text>
                     </View>
-                    <TouchableOpacity
-                      style={form.removeImageBtn}
-                      onPress={() => setPromoUri(null)}
-                    >
+                    <TouchableOpacity style={form.removeImageBtn} onPress={() => setPromoUri(null)}>
                       <Ionicons name="close-circle" size={22} color="#E53935" />
                     </TouchableOpacity>
                   </>
@@ -251,7 +248,6 @@ const form = StyleSheet.create({
   closeBtn: { padding: 2 },
   headerTitle: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center' },
   scroll: { padding: 16, gap: 16 },
-
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -263,7 +259,6 @@ const form = StyleSheet.create({
     borderLeftColor: '#E53935',
   },
   errorText: { flex: 1, fontSize: 13, color: '#E53935' },
-
   fieldGroup: { gap: 6 },
   label: { fontSize: 13, fontWeight: '700', color: '#37474F' },
   input: {
@@ -271,19 +266,18 @@ const form = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#CFD8DC',
+    borderColor: BORDER,
     paddingHorizontal: 14,
     fontSize: 14,
     color: '#37474F',
   },
-
   imagePicker: {
     height: 140,
     width: 140,
     backgroundColor: '#fff',
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: '#CFD8DC',
+    borderColor: BORDER,
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
@@ -291,10 +285,7 @@ const form = StyleSheet.create({
     overflow: 'hidden',
     alignSelf: 'flex-start',
   },
-  imagePickerWide: {
-    width: '100%',
-    alignSelf: 'stretch',
-  },
+  imagePickerWide: { width: '100%', alignSelf: 'stretch' },
   imagePickerTitle: { fontSize: 13, fontWeight: '600', color: '#37474F' },
   imagePickerSub: { fontSize: 11, color: '#546E7A' },
   imagePreview: { width: '100%', height: '100%', position: 'absolute' },
@@ -307,14 +298,7 @@ const form = StyleSheet.create({
     gap: 4,
   },
   imageOverlayText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  removeImageBtn: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: '#fff',
-    borderRadius: 11,
-  },
-
+  removeImageBtn: { position: 'absolute', top: 8, right: 8, backgroundColor: '#fff', borderRadius: 11 },
   submitBtn: {
     height: 54,
     backgroundColor: ADMIN_ACCENT,
@@ -339,18 +323,50 @@ function BrandRow({
   item,
   onEdit,
   onDelete,
+  onMoveUp,
+  onMoveDown,
 }: {
   item: Brand;
   onEdit: (brand: Brand) => void;
   onDelete: (brand: Brand) => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }) {
   const hasProducts = (item.productCount ?? 0) > 0;
+  const showOrder = onMoveUp !== undefined || onMoveDown !== undefined;
 
   return (
     <View style={styles.row}>
+      {showOrder ? (
+        <View style={styles.orderBtns}>
+          <TouchableOpacity
+            onPress={onMoveUp}
+            disabled={!onMoveUp}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <Ionicons
+              name="chevron-up"
+              size={22}
+              color={onMoveUp ? ADMIN_BG : BORDER}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={onMoveDown}
+            disabled={!onMoveDown}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <Ionicons
+              name="chevron-down"
+              size={22}
+              color={onMoveDown ? ADMIN_BG : BORDER}
+            />
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       <View style={styles.logoWrap}>
-        {item.logo ? (
-          <Image source={{ uri: item.logo }} style={styles.logo} resizeMode="contain" />
+        {item.iconUrl ? (
+          <Image source={{ uri: item.iconUrl }} style={styles.logo} resizeMode="cover" />
         ) : (
           <Text style={styles.logoInitials}>{item.name.slice(0, 2).toUpperCase()}</Text>
         )}
@@ -392,9 +408,16 @@ function BrandRow({
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
-export default function AdminBrandsScreen() {
+const SORT_OPTIONS: { key: SortMode; label: string }[] = [
+  { key: 'az', label: 'A-Z' },
+  { key: 'za', label: 'Z-A' },
+  { key: 'custom', label: 'Personalizado' },
+];
+
+export default function BrandsScreen() {
   const insets = useSafeAreaInsets();
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [sortMode, setSortMode] = useState<SortMode>('az');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [formVisible, setFormVisible] = useState(false);
@@ -415,15 +438,14 @@ export default function AdminBrandsScreen() {
 
   useFocusEffect(useCallback(() => { loadBrands(); }, [loadBrands]));
 
-  const openCreate = () => {
-    setEditingBrand(null);
-    setFormVisible(true);
-  };
+  const displayedBrands = useMemo(() => {
+    if (sortMode === 'az') return [...brands].sort((a, b) => a.name.localeCompare(b.name));
+    if (sortMode === 'za') return [...brands].sort((a, b) => b.name.localeCompare(a.name));
+    return brands;
+  }, [brands, sortMode]);
 
-  const openEdit = (brand: Brand) => {
-    setEditingBrand(brand);
-    setFormVisible(true);
-  };
+  const openCreate = () => { setEditingBrand(null); setFormVisible(true); };
+  const openEdit = (brand: Brand) => { setEditingBrand(brand); setFormVisible(true); };
 
   const handleSaved = (saved: Brand) => {
     setBrands(prev => {
@@ -456,7 +478,68 @@ export default function AdminBrandsScreen() {
     );
   };
 
+  const handleMoveUp = (index: number) => {
+    if (index === 0) return;
+    const newBrands = [...brands];
+    [newBrands[index - 1], newBrands[index]] = [newBrands[index], newBrands[index - 1]];
+    setBrands(newBrands);
+    Promise.all([
+      brandsService.reorder(newBrands[index - 1]._id, index - 1),
+      brandsService.reorder(newBrands[index]._id, index),
+    ]).catch(() => Alert.alert('Error', 'No se pudo guardar el orden.'));
+  };
+
+  const handleMoveDown = (index: number) => {
+    if (index === brands.length - 1) return;
+    const newBrands = [...brands];
+    [newBrands[index], newBrands[index + 1]] = [newBrands[index + 1], newBrands[index]];
+    setBrands(newBrands);
+    Promise.all([
+      brandsService.reorder(newBrands[index]._id, index),
+      brandsService.reorder(newBrands[index + 1]._id, index + 1),
+    ]).catch(() => Alert.alert('Error', 'No se pudo guardar el orden.'));
+  };
+
   const totalProducts = brands.reduce((sum, b) => sum + (b.productCount ?? 0), 0);
+
+  const SortBar = (
+    <View style={styles.sortBar}>
+      {SORT_OPTIONS.map(opt => (
+        <TouchableOpacity
+          key={opt.key}
+          style={[styles.sortBtn, sortMode === opt.key && styles.sortBtnActive]}
+          onPress={() => setSortMode(opt.key)}
+          activeOpacity={0.75}
+        >
+          <Text style={[styles.sortBtnText, sortMode === opt.key && styles.sortBtnTextActive]}>
+            {opt.label}
+          </Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
+  const ListHeader = brands.length > 0 ? (
+    <View style={styles.summaryCard}>
+      <View style={styles.summaryItem}>
+        <Text style={styles.summaryValue}>{brands.length}</Text>
+        <Text style={styles.summaryLabel}>Marcas</Text>
+      </View>
+      <View style={styles.summaryDivider} />
+      <View style={styles.summaryItem}>
+        <Text style={styles.summaryValue}>{totalProducts}</Text>
+        <Text style={styles.summaryLabel}>Productos totales</Text>
+      </View>
+    </View>
+  ) : null;
+
+  const ListEmpty = (
+    <View style={styles.empty}>
+      <Ionicons name="pricetag-outline" size={64} color="rgba(55,71,79,0.15)" />
+      <Text style={styles.emptyTitle}>Sin marcas registradas</Text>
+      <Text style={styles.emptySubtitle}>Tocá el + para agregar la primera marca.</Text>
+    </View>
+  );
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -471,7 +554,14 @@ export default function AdminBrandsScreen() {
       ) : null}
 
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Marcas</Text>
+        <TouchableOpacity
+          onPress={() => router.navigate('/(admin)/profile')}
+          style={styles.backBtn}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="arrow-back" size={22} color="#fff" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Administrar marcas</Text>
         <TouchableOpacity
           style={styles.addBtn}
           onPress={openCreate}
@@ -481,14 +571,17 @@ export default function AdminBrandsScreen() {
         </TouchableOpacity>
       </View>
 
+      {SortBar}
+
       {loading ? (
         <LoadingSpinner fullscreen />
-      ) : (
+      ) : sortMode === 'custom' ? (
         <FlatList
-          data={brands}
+          data={displayedBrands}
           keyExtractor={b => b._id}
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 80 }]}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={ListHeader}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -497,34 +590,42 @@ export default function AdminBrandsScreen() {
               colors={[ADMIN_ACCENT]}
             />
           }
-          ListHeaderComponent={
-            brands.length > 0 ? (
-              <View style={styles.summaryCard}>
-                <View style={styles.summaryItem}>
-                  <Text style={styles.summaryValue}>{brands.length}</Text>
-                  <Text style={styles.summaryLabel}>Marcas</Text>
-                </View>
-                <View style={styles.summaryDivider} />
-                <View style={styles.summaryItem}>
-                  <Text style={styles.summaryValue}>{totalProducts}</Text>
-                  <Text style={styles.summaryLabel}>Productos totales</Text>
-                </View>
-              </View>
-            ) : null
+          renderItem={({ item, index }) => (
+            <>
+              <BrandRow
+                item={item}
+                onEdit={openEdit}
+                onDelete={handleDelete}
+                onMoveUp={index > 0 ? () => handleMoveUp(index) : undefined}
+                onMoveDown={index < displayedBrands.length - 1 ? () => handleMoveDown(index) : undefined}
+              />
+              <View style={styles.separator} />
+            </>
+          )}
+          ListEmptyComponent={ListEmpty}
+        />
+      ) : (
+        <FlatList
+          data={displayedBrands}
+          keyExtractor={b => b._id}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 80 }]}
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={ListHeader}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadBrands(true)}
+              tintColor={ADMIN_ACCENT}
+              colors={[ADMIN_ACCENT]}
+            />
           }
           renderItem={({ item }) => (
-            <BrandRow item={item} onEdit={openEdit} onDelete={handleDelete} />
+            <>
+              <BrandRow item={item} onEdit={openEdit} onDelete={handleDelete} />
+              <View style={styles.separator} />
+            </>
           )}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Ionicons name="pricetag-outline" size={64} color="rgba(26,26,46,0.15)" />
-              <Text style={styles.emptyTitle}>Sin marcas registradas</Text>
-              <Text style={styles.emptySubtitle}>
-                Tocá el + para agregar la primera marca.
-              </Text>
-            </View>
-          }
+          ListEmptyComponent={ListEmpty}
         />
       )}
     </View>
@@ -538,12 +639,39 @@ const styles = StyleSheet.create({
     backgroundColor: ADMIN_BG,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    height: 56,
+    gap: 8,
   },
-  headerTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  addBtn: { position: 'absolute', right: 16 },
+  backBtn: { padding: 2 },
+  headerTitle: { flex: 1, color: '#fff', fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  addBtn: { padding: 2 },
+
+  sortBar: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  sortBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: BORDER,
+    backgroundColor: '#F5F5F5',
+  },
+  sortBtnActive: {
+    backgroundColor: ADMIN_BG,
+    borderColor: ADMIN_BG,
+  },
+  sortBtnText: { fontSize: 13, fontWeight: '600', color: '#546E7A' },
+  sortBtnTextActive: { color: '#fff', fontWeight: '700' },
 
   list: { padding: 16, gap: 0 },
 
@@ -554,7 +682,7 @@ const styles = StyleSheet.create({
     padding: 18,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(26,26,46,0.1)',
+    borderColor: BORDER,
     shadowColor: ADMIN_BG,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -564,7 +692,7 @@ const styles = StyleSheet.create({
   summaryItem: { flex: 1, alignItems: 'center' },
   summaryValue: { fontSize: 24, fontWeight: '800', color: ADMIN_BG },
   summaryLabel: { fontSize: 12, color: '#546E7A', marginTop: 2 },
-  summaryDivider: { width: 1, backgroundColor: 'rgba(26,26,46,0.1)' },
+  summaryDivider: { width: 1, backgroundColor: BORDER },
 
   row: {
     flexDirection: 'row',
@@ -574,19 +702,24 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     gap: 10,
   },
+
+  orderBtns: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+
   logoWrap: {
     width: 46,
     height: 46,
     borderRadius: 12,
-    backgroundColor: '#F5F5F5',
-    borderWidth: 1,
-    borderColor: 'rgba(26,26,46,0.1)',
+    backgroundColor: ADMIN_ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  logo: { width: 36, height: 36 },
-  logoInitials: { fontSize: 14, fontWeight: '800', color: ADMIN_BG },
+  logo: { width: 46, height: 46 },
+  logoInitials: { fontSize: 14, fontWeight: '800', color: '#fff' },
   rowInfo: { flex: 1 },
   brandName: { fontSize: 14, fontWeight: '700', color: '#37474F' },
   productCount: { fontSize: 12, color: '#546E7A', marginTop: 2 },
@@ -597,7 +730,7 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     backgroundColor: '#F5F5F5',
     borderWidth: 1,
-    borderColor: 'rgba(26,26,46,0.12)',
+    borderColor: BORDER,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
@@ -617,7 +750,7 @@ const styles = StyleSheet.create({
 
   separator: {
     height: 1,
-    backgroundColor: 'rgba(26,26,46,0.07)',
+    backgroundColor: BORDER,
     marginLeft: 72,
   },
 

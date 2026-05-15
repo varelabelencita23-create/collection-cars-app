@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Platform, Pressable, View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
+import { useFavorites } from '../../src/hooks/useFavorites';
 
 const ADMIN_BG = '#37474F';
 const ADMIN_ACCENT = '#FDC010';
-const ADMIN_INACTIVE = '#CFD8DC';
+const ADMIN_INACTIVE = '#546E7A';
 
 function TabIcon({
   name,
@@ -29,16 +29,10 @@ function TabIcon({
 
 export default function AdminLayout() {
   const insets = useSafeAreaInsets();
-  const [favorites, setFavorites] = useState<string[]>([]);
-
-  const toggleFavorite = (id: string) => {
-    setFavorites(prev =>
-      prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]
-    );
-  };
+  const favHook = useFavorites();
 
   return (
-    <FavoritesContext.Provider value={{ favorites, toggleFavorite }}>
+    <FavoritesContext.Provider value={favHook}>
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -47,20 +41,20 @@ export default function AdminLayout() {
             borderTopWidth: 0,
             height: 60 + insets.bottom,
             paddingBottom: insets.bottom,
-            overflow: 'visible',
-            ...Platform.select({
-              ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: -2 },
-                shadowOpacity: 0.10,
-                shadowRadius: 6,
-              },
-              android: { elevation: 0 },
-            }),
+            elevation: 8,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: -2 },
+            shadowOpacity: 0.10,
+            shadowRadius: 6,
           },
           tabBarActiveTintColor: ADMIN_ACCENT,
           tabBarInactiveTintColor: ADMIN_INACTIVE,
-          tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginBottom: 2 },
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontWeight: '600',
+            marginBottom: 2,
+            color: '#FFFFFF',
+          },
         }}
       >
         <Tabs.Screen
@@ -69,6 +63,24 @@ export default function AdminLayout() {
             tabBarLabel: 'Inicio',
             tabBarIcon: ({ focused }) => (
               <TabIcon name="home" outline="home-outline" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="favorites"
+          options={{
+            tabBarLabel: 'Favoritos',
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="heart" outline="heart-outline" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="add-product"
+          options={{
+            tabBarLabel: 'Añadir',
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="add-circle" outline="add-circle-outline" focused={focused} />
             ),
           }}
         />
@@ -82,23 +94,6 @@ export default function AdminLayout() {
           }}
         />
         <Tabs.Screen
-          name="add-product"
-          options={{
-            tabBarShowLabel: false,
-            tabBarButton: ({ onPress }) => (
-              <Pressable
-                onPress={onPress}
-                android_ripple={{ color: 'transparent' }}
-                style={styles.fabWrapper}
-              >
-                <View style={styles.fabCircle}>
-                  <Ionicons name="add" size={30} color={ADMIN_BG} />
-                </View>
-              </Pressable>
-            ),
-          }}
-        />
-        <Tabs.Screen
           name="profile"
           options={{
             tabBarLabel: 'Perfil',
@@ -107,7 +102,6 @@ export default function AdminLayout() {
             ),
           }}
         />
-        <Tabs.Screen name="favorites" options={{ href: null }} />
         <Tabs.Screen name="requests" options={{ href: null }} />
         <Tabs.Screen name="brands" options={{ href: null }} />
         <Tabs.Screen name="offers" options={{ href: null }} />
@@ -115,25 +109,3 @@ export default function AdminLayout() {
     </FavoritesContext.Provider>
   );
 }
-
-const styles = StyleSheet.create({
-  fabWrapper: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    top: -16,
-  },
-  fabCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: ADMIN_ACCENT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.30,
-    shadowRadius: 8,
-  },
-});

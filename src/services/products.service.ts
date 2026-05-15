@@ -1,32 +1,46 @@
 import api from './api';
 
-export interface Product {
+export interface BrandRef {
   _id: string;
   name: string;
+  iconUrl?: string;
+}
+
+export interface SellerRef {
+  _id: string;
+  name: string;
+  avatar?: string;
+  storeInfo?: {
+    storeName: string;
+    bannerImage?: string;
+    whatsappNumber?: string;
+    description?: string;
+    instagramUrl?: string;
+    facebookUrl?: string;
+    catalogPdfUrl?: string;
+    startDate?: string;
+  };
+}
+
+export interface Product {
+  _id: string;
+  title: string;
+  model?: string;
   description: string;
   price: number;
-  originalPrice?: number;
   images: string[];
-  brand: string;
-  brandId: string;
-  condition: 'nuevo' | 'usado' | 'sin_uso';
+  brand: BrandRef | string;
   stock: number;
-  seller: {
-    _id: string;
-    name: string;
-    avatar?: string;
-    phone?: string;
-    verified?: boolean;
-  };
+  seller: SellerRef;
   isFavorite?: boolean;
   createdAt?: string;
 }
 
 export interface ProductsResponse {
-  items: Product[];
+  products: Product[];
   total: number;
   page: number;
-  limit: number;
+  pages: number;
 }
 
 export interface ProductFilters {
@@ -43,7 +57,6 @@ export interface CreateProductPayload {
   brand: string;
   description?: string;
   stock?: number;
-  condition?: 'nuevo' | 'usado' | 'sin_uso';
 }
 
 export const productsService = {
@@ -56,7 +69,7 @@ export const productsService = {
   getMine: async (): Promise<ProductsResponse> => {
     const { data } = await api.get<{ success: boolean; products: Product[] }>('/products/mine');
     const products = data.products ?? [];
-    return { items: products, total: products.length, page: 1, limit: products.length };
+    return { products, total: products.length, page: 1, pages: 1 };
   },
 
   create: async (payload: CreateProductPayload | FormData): Promise<Product> => {
@@ -71,20 +84,20 @@ export const productsService = {
   },
 
   getById: async (id: string): Promise<Product> => {
-    const { data } = await api.get<Product>(`/products/${id}`);
-    return data;
+    const { data } = await api.get<{ success: boolean; product: Product }>(`/products/${id}`);
+    return data.product;
   },
 
   getSimilar: async (id: string): Promise<Product[]> => {
-    const { data } = await api.get<Product[]>(`/products/${id}/similar`);
-    return data;
+    const { data } = await api.get<{ success: boolean; products: Product[] }>(`/products/similar/${id}`);
+    return data.products ?? [];
   },
 
   update: async (id: string, payload: FormData): Promise<Product> => {
-    const { data } = await api.put<Product>(`/products/${id}`, payload, {
+    const { data } = await api.put<{ success: boolean; product: Product }>(`/products/${id}`, payload, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    return data;
+    return data.product;
   },
 
   deleteById: async (id: string): Promise<void> => {

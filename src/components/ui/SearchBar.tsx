@@ -35,8 +35,15 @@ export function SearchBar({
           placeholder={placeholder}
           placeholderTextColor={Colors.textLight}
           returnKeyType="search"
-          clearButtonMode="while-editing"
         />
+        {value.length > 0 && (
+          <TouchableOpacity
+            onPress={() => onChangeText('')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close-circle" size={18} color={Colors.textLight} />
+          </TouchableOpacity>
+        )}
       </View>
       {onFilterPress && (
         <TouchableOpacity onPress={onFilterPress} style={styles.filterBtn} activeOpacity={0.7}>

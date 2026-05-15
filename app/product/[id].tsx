@@ -11,21 +11,19 @@ import {
   StatusBar,
   Animated,
   Pressable,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
 import { useProduct } from '../../src/hooks/useProducts';
-import { FavoritesContext } from '../(buyer)/_layout';
+import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { openWhatsApp } from '../../src/utils/openWhatsApp';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { StoreCard } from '../../src/components/store/StoreCard';
 
 const { width } = Dimensions.get('window');
-const IMAGE_HEIGHT = Math.min(width * 0.85, 340);
+const IMAGE_HEIGHT = Math.min(width * 0.9, 360);
 
 export default function ProductDetailScreen() {
   const params = useLocalSearchParams();
@@ -46,9 +44,8 @@ export default function ProductDetailScreen() {
   const loading = hasLocal ? false : apiLoading;
   const error = hasLocal ? null : apiError;
 
-  const { favorites, toggleFavorite } = useContext(FavoritesContext);
+  const { favoriteIds, toggleFavorite } = useContext(FavoritesContext);
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
-
   const whatsappScale = useRef(new Animated.Value(1)).current;
 
   const press = (a: Animated.Value) =>
@@ -60,12 +57,11 @@ export default function ProductDetailScreen() {
 
   if (error || !product) {
     return (
-      <View style={styles.errorContainer}>
+      <View style={[styles.errorContainer, { paddingTop: insets.top }]}>
+        <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
         <Ionicons name="car-outline" size={64} color={Colors.border} />
         <Text style={styles.errorTitle}>Producto no encontrado</Text>
-        <Text style={styles.errorSub}>
-          Este producto ya no está disponible o fue eliminado.
-        </Text>
+        <Text style={styles.errorSub}>Este producto ya no está disponible o fue eliminado.</Text>
         <TouchableOpacity style={styles.errorBtn} onPress={() => router.back()}>
           <Text style={styles.errorBtnText}>Volver</Text>
         </TouchableOpacity>
@@ -75,12 +71,14 @@ export default function ProductDetailScreen() {
 
   const images = product.images?.length > 0 ? product.images : [null];
   const currentImage = images[selectedImageIdx] as string | null;
+  const isFav = favoriteIds.includes(product._id);
 
   const handleWhatsApp = () => {
-    if (product.seller?.phone) {
+    const whatsapp = product.seller?.storeInfo?.whatsappNumber;
+    if (whatsapp) {
       openWhatsApp(
-        product.seller.phone,
-        `Hola! Me interesa "${product.name}" que encontré en Cars Collections. ¿Sigue disponible?`
+        whatsapp,
+        `Hola! Me interesa "${product.title}" que encontré en Cars Collections. ¿Sigue disponible?`
       );
     }
   };
@@ -88,7 +86,12 @@ export default function ProductDetailScreen() {
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `¡Mirá este coleccionable en Cars Collections!\n${product.name} · $${product.price.toFixed(2)} USD`,
+        title: product.title,
+        message:
+          `🚗 *${product.title}*\n` +
+          `Modelo: ${product.model}\n` +
+          `Precio: $${product.price.toFixed(2)} USD\n\n` +
+          `Encontralo en Cars Collections`,
       });
     } catch {}
   };
@@ -97,23 +100,22 @@ export default function ProductDetailScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
 
-      {/* Header */}
+      {/* ── Header ─────────────────────────────────────────────────────── */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
-          <Ionicons name="chevron-back" size={22} color={Colors.white} />
+        <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>{product.name}</Text>
-        <TouchableOpacity onPress={handleShare} style={styles.headerBtn}>
+        <Text style={styles.headerTitle} numberOfLines={1}>{product.title}</Text>
+        <TouchableOpacity onPress={handleShare} style={styles.headerBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name="share-social-outline" size={20} color={Colors.white} />
         </TouchableOpacity>
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 130 + insets.bottom }}
+        contentContainerStyle={{ paddingBottom: 160 + insets.bottom }}
       >
-        {/* Main image */}
+        {/* ── Main image ─────────────────────────────────────────────────── */}
         <View style={styles.mainImageContainer}>
           {currentImage ? (
             <Image source={{ uri: currentImage }} style={styles.mainImage} resizeMode="contain" />
@@ -122,19 +124,22 @@ export default function ProductDetailScreen() {
               <Ionicons name="car-outline" size={64} color={Colors.border} />
             </View>
           )}
+
+          {/* Heart button — top-right overlay */}
           <TouchableOpacity
             style={styles.heartBtn}
             onPress={() => toggleFavorite(product._id)}
+            activeOpacity={0.8}
           >
             <Ionicons
-              name={favorites.includes(product._id) ? 'heart' : 'heart-outline'}
+              name={isFav ? 'heart' : 'heart-outline'}
               size={22}
-              color={favorites.includes(product._id) ? Colors.favorite : Colors.textSecondary}
+              color={isFav ? Colors.favorite : Colors.textSecondary}
             />
           </TouchableOpacity>
         </View>
 
-        {/* Thumbnails */}
+        {/* ── Thumbnails ─────────────────────────────────────────────────── */}
         {images.length > 1 && (
           <ScrollView
             horizontal
@@ -158,55 +163,54 @@ export default function ProductDetailScreen() {
           </ScrollView>
         )}
 
-        {/* Info */}
+        {/* ── Info section ───────────────────────────────────────────────── */}
         <View style={styles.infoContainer}>
-          <Text style={styles.productName}>{product.name}</Text>
 
-          {/* Price row */}
+          {/* Title */}
+          <Text style={styles.productName}>{product.title}</Text>
+
+          {/* Price */}
           <View style={styles.priceRow}>
             <Text style={styles.price}>${product.price.toFixed(2)} USD</Text>
-            {product.originalPrice && product.originalPrice > product.price && (
-              <>
-                <Text style={styles.originalPrice}>${product.originalPrice.toFixed(2)}</Text>
-                <View style={styles.discountBadge}>
-                  <Text style={styles.discountText}>
-                    -{Math.round((1 - product.price / product.originalPrice) * 100)}%
-                  </Text>
-                </View>
-              </>
-            )}
           </View>
 
-          {/* Stock */}
-          <View style={styles.tagsRow}>
-            {product.stock > 0 && (
-              <View style={styles.stockBadge}>
-                <Ionicons name="checkmark-circle" size={12} color={Colors.success} />
-                <Text style={styles.stockText}>Stock: {product.stock}</Text>
-              </View>
-            )}
-          </View>
+          {/* Stock badge — only if available */}
+          {product.stock > 0 && (
+            <View style={styles.stockBadge}>
+              <Ionicons name="checkmark-circle" size={13} color={Colors.success} />
+              <Text style={styles.stockText}>Stock: {product.stock}</Text>
+            </View>
+          )}
 
           {/* Description */}
-          <Text style={styles.descLabel}>Descripción</Text>
+          <Text style={styles.descLabel}>Descripcion</Text>
           <Text style={styles.desc}>{product.description}</Text>
 
           {/* Seller card */}
           <StoreCard
             sellerId={product.seller._id}
-            sellerName={product.seller.name}
-            sellerAvatar={product.seller.avatar}
-            verified={product.seller.verified}
+            sellerName={product.seller.storeInfo?.storeName ?? product.seller.name}
+            sellerAvatar={product.seller.storeInfo?.bannerImage ?? product.seller.avatar}
           />
 
+          {/* Note */}
           <Text style={styles.note}>
-            Sin pagos dentro de la app. El contacto se realiza por WhatsApp.
+            Nota: No hay pagos dentro de la aplicación. Los compradores se comunicarán con usted por WhatsApp.
           </Text>
 
-          {/* Similar */}
+          {/* ── Similar products ─────────────────────────────────────────── */}
           {similar.length > 0 && (
             <View style={styles.similarSection}>
-              <Text style={styles.similarTitle}>Coleccionables similares</Text>
+              <View style={styles.similarHeader}>
+                <Text style={styles.similarTitle}>Coleccionables similares</Text>
+                <TouchableOpacity
+                  onPress={() => router.back()}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={styles.verTodoText}>Ver todo</Text>
+                </TouchableOpacity>
+              </View>
+
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -228,7 +232,7 @@ export default function ProductDetailScreen() {
                     ) : (
                       <View style={[styles.similarImage, { backgroundColor: Colors.divider }]} />
                     )}
-                    <Text style={styles.similarName} numberOfLines={2}>{item.name}</Text>
+                    <Text style={styles.similarName} numberOfLines={2}>{item.title}</Text>
                     <Text style={styles.similarPrice}>${item.price.toFixed(2)}</Text>
                   </TouchableOpacity>
                 ))}
@@ -237,25 +241,38 @@ export default function ProductDetailScreen() {
           )}
         </View>
       </ScrollView>
-      </KeyboardAvoidingView>
 
-      {/* Sticky bottom bar */}
+      {/* ── Sticky bottom bar ──────────────────────────────────────────── */}
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
-        {product.seller?.phone ? (
-          <Animated.View style={[styles.flex1, { transform: [{ scale: whatsappScale }] }]}>
+        {product.seller?.storeInfo?.whatsappNumber ? (
+          <Animated.View style={{ transform: [{ scale: whatsappScale }] }}>
             <Pressable
               style={styles.whatsappBtn}
               onPress={handleWhatsApp}
               onPressIn={() => press(whatsappScale)}
               onPressOut={() => release(whatsappScale)}
-              android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
+              android_ripple={{ color: 'rgba(255,255,255,0.22)', borderless: false }}
             >
-              <Ionicons name="logo-whatsapp" size={20} color={Colors.white} />
-              <Text style={styles.whatsappText}>Contactar por WhatsApp</Text>
+              <Ionicons name="logo-whatsapp" size={22} color={Colors.white} />
+              <Text style={styles.whatsappText}>Contacto via WhatsApp</Text>
             </Pressable>
           </Animated.View>
         ) : null}
 
+        <TouchableOpacity
+          style={styles.favBottomBtn}
+          onPress={() => toggleFavorite(product._id)}
+          activeOpacity={0.7}
+        >
+          <Ionicons
+            name={isFav ? 'heart' : 'heart-outline'}
+            size={20}
+            color={isFav ? Colors.favorite : Colors.textSecondary}
+          />
+          <Text style={[styles.favBottomText, isFav && { color: Colors.favorite }]}>
+            {isFav ? 'Guardado en Favoritos' : 'Agregar a Favoritos'}
+          </Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -263,15 +280,21 @@ export default function ProductDetailScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.surface },
+
+  /* Header */
   header: {
     backgroundColor: Colors.headerBg,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 12,
-    gap: 4,
   },
-  headerBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerBtn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerTitle: {
     flex: 1,
     color: Colors.white,
@@ -279,14 +302,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
+
+  /* Main image */
   mainImageContainer: {
     width: '100%',
     height: IMAGE_HEIGHT,
     backgroundColor: Colors.surfaceElevated,
-    position: 'relative',
   },
   mainImage: { width: '100%', height: '100%' },
-  imagePlaceholder: { alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.divider },
+  imagePlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.divider,
+  },
   heartBtn: {
     position: 'absolute',
     top: 14,
@@ -297,16 +325,22 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: Colors.black,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
     shadowRadius: 4,
     elevation: 3,
   },
-  thumbnails: { paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
+
+  /* Thumbnails */
+  thumbnails: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 10,
+  },
   thumb: {
-    width: 62,
-    height: 62,
+    width: 64,
+    height: 64,
     borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 2,
@@ -314,27 +348,26 @@ const styles = StyleSheet.create({
   },
   thumbActive: { borderColor: Colors.accent },
   thumbImage: { width: '100%', height: '100%' },
-  infoContainer: { padding: 16, gap: 14 },
+
+  /* Info */
+  infoContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 16,
+    gap: 12,
+  },
   productName: {
-    fontSize: Math.min(width * 0.053, 20),
+    fontSize: Math.min(width * 0.056, 22),
     fontWeight: '800',
     color: Colors.textPrimary,
-    lineHeight: 26,
+    lineHeight: 28,
   },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  price: { fontSize: 20, fontWeight: '800', color: Colors.accent },
-  originalPrice: { fontSize: 14, color: Colors.textLight, textDecorationLine: 'line-through' },
-  discountBadge: {
-    backgroundColor: '#FDECEA',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  discountText: { fontSize: 11, fontWeight: '700', color: Colors.error },
-  tagsRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  price: { fontSize: 22, fontWeight: '800', color: Colors.textPrimary },
   stockBadge: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 5,
     backgroundColor: '#E8F5E9',
     borderRadius: 100,
@@ -342,23 +375,52 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   stockText: { fontSize: 12, fontWeight: '600', color: Colors.success },
-  descLabel: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
-  desc: { fontSize: 14, color: Colors.textSecondary, lineHeight: 22, marginTop: -6 },
+  descLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  desc: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    lineHeight: 22,
+    marginTop: -4,
+  },
   note: {
     fontSize: 12,
     color: Colors.textLight,
     fontStyle: 'italic',
     lineHeight: 18,
     textAlign: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
   },
-  similarSection: { gap: 12 },
+
+  /* Similar */
+  similarSection: { gap: 14 },
+  similarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   similarTitle: { fontSize: 16, fontWeight: '800', color: Colors.textPrimary },
-  similarScroll: { gap: 12, paddingRight: 4 },
-  similarItem: { width: 100, gap: 6 },
-  similarImage: { width: 100, height: 80, borderRadius: 10, backgroundColor: Colors.divider },
-  similarName: { fontSize: 12, fontWeight: '600', color: Colors.textPrimary, lineHeight: 16 },
+  verTodoText: { fontSize: 13, fontWeight: '600', color: Colors.accent },
+  similarScroll: { gap: 14, paddingRight: 4 },
+  similarItem: { width: 110, gap: 6 },
+  similarImage: {
+    width: 110,
+    height: 90,
+    borderRadius: 10,
+    backgroundColor: Colors.divider,
+  },
+  similarName: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+    lineHeight: 16,
+  },
   similarPrice: { fontSize: 12, color: Colors.textSecondary },
+
+  /* Bottom bar */
   bottomBar: {
     position: 'absolute',
     bottom: 0,
@@ -369,16 +431,13 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.divider,
     paddingTop: 12,
     paddingHorizontal: 16,
-    flexDirection: 'row',
-    gap: 10,
+    gap: 6,
   },
-  flex1: { flex: 1 },
   whatsappBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
     backgroundColor: Colors.whatsapp,
     borderRadius: 14,
     height: 52,
@@ -389,19 +448,21 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
   },
-  whatsappText: { color: Colors.white, fontSize: 14, fontWeight: '700' },
-  favBtnWrap: {},
-  favBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
+  whatsappText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
+  favBottomBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
+    gap: 8,
+    paddingVertical: 8,
   },
-  favBtnActive: { borderColor: Colors.favorite, backgroundColor: '#FDECEA' },
+  favBottomText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+
+  /* Error state */
   errorContainer: {
     flex: 1,
     alignItems: 'center',
@@ -411,7 +472,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   errorTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
-  errorSub: { fontSize: 14, color: Colors.textSecondary, textAlign: 'center', lineHeight: 20 },
+  errorSub: {
+    fontSize: 14,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
   errorBtn: {
     backgroundColor: Colors.accent,
     borderRadius: 12,

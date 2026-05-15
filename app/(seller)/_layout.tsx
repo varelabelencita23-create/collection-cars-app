@@ -2,71 +2,107 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../../src/constants/colors';
+import { FavoritesContext } from '../../src/context/FavoritesContext';
+import { useFavorites } from '../../src/hooks/useFavorites';
 
-function TabIcon({ name, outline, focused }: { name: keyof typeof Ionicons.glyphMap; outline: keyof typeof Ionicons.glyphMap; focused: boolean }) {
+const SELLER_BG = '#37474F';
+const SELLER_ACCENT = '#FDC010';
+const SELLER_INACTIVE = '#546E7A';
+
+function TabIcon({
+  name,
+  outline,
+  focused,
+}: {
+  name: keyof typeof Ionicons.glyphMap;
+  outline: keyof typeof Ionicons.glyphMap;
+  focused: boolean;
+}) {
   return (
     <Ionicons
       name={focused ? name : outline}
       size={24}
-      color={focused ? Colors.accent : 'rgba(255,255,255,0.45)'}
+      color={focused ? SELLER_ACCENT : SELLER_INACTIVE}
     />
   );
 }
 
 export default function SellerLayout() {
   const insets = useSafeAreaInsets();
+  const favHook = useFavorites();
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: {
-          backgroundColor: Colors.tabBarBg,
-          borderTopWidth: 0,
-          height: 54 + insets.bottom,
-          paddingBottom: insets.bottom,
-        },
-        tabBarActiveTintColor: Colors.accent,
-        tabBarInactiveTintColor: 'rgba(255,255,255,0.45)',
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginBottom: 2 },
-      }}
-    >
-      <Tabs.Screen
-        name="home"
-        options={{
-          tabBarLabel: 'Inicio',
-          tabBarIcon: ({ focused }) => <TabIcon name="home" outline="home-outline" focused={focused} />,
+    <FavoritesContext.Provider value={favHook}>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarStyle: {
+            backgroundColor: SELLER_BG,
+            borderTopWidth: 0,
+            height: 60 + insets.bottom,
+            paddingBottom: insets.bottom,
+            elevation: 8,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: -2 },
+            shadowOpacity: 0.10,
+            shadowRadius: 6,
+          },
+          tabBarActiveTintColor: SELLER_ACCENT,
+          tabBarInactiveTintColor: SELLER_INACTIVE,
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontWeight: '600',
+            marginBottom: 2,
+            color: '#FFFFFF',
+          },
         }}
-      />
-      <Tabs.Screen
-        name="my-products"
-        options={{
-          tabBarLabel: 'Productos',
-          tabBarIcon: ({ focused }) => <TabIcon name="cube" outline="cube-outline" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="add-product"
-        options={{
-          tabBarLabel: 'Publicar',
-          tabBarIcon: ({ focused }) => <TabIcon name="add-circle" outline="add-circle-outline" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="favorites"
-        options={{
-          tabBarLabel: 'Favoritos',
-          tabBarIcon: ({ focused }) => <TabIcon name="heart" outline="heart-outline" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          tabBarLabel: 'Perfil',
-          tabBarIcon: ({ focused }) => <TabIcon name="person" outline="person-outline" focused={focused} />,
-        }}
-      />
-    </Tabs>
+      >
+        <Tabs.Screen
+          name="home"
+          options={{
+            tabBarLabel: 'Inicio',
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="home" outline="home-outline" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="favorites"
+          options={{
+            tabBarLabel: 'Favoritos',
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="heart" outline="heart-outline" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="add-product"
+          options={{
+            tabBarLabel: 'Añadir',
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="add-circle" outline="add-circle-outline" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="my-products"
+          options={{
+            tabBarLabel: 'Productos',
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="grid" outline="grid-outline" focused={focused} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="profile"
+          options={{
+            tabBarLabel: 'Perfil',
+            tabBarIcon: ({ focused }) => (
+              <TabIcon name="person" outline="person-outline" focused={focused} />
+            ),
+          }}
+        />
+      </Tabs>
+    </FavoritesContext.Provider>
   );
 }

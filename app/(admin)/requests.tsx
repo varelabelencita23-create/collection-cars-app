@@ -22,7 +22,7 @@ import { Colors } from '../../src/constants/colors';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { sellerService } from '../../src/services/seller.service';
 import { formatDateES } from '../../src/utils/formatDate';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, router } from 'expo-router';
 
 const { width, height } = Dimensions.get('window');
 const ADMIN_BG = '#37474F';
@@ -69,30 +69,33 @@ function extractHandle(url?: string): string | null {
   return part.startsWith('@') ? part : `@${part}`;
 }
 
+const APPROVE_COLOR = '#27AE60';
+const REJECT_COLOR = '#E74C3C';
+
 const STATUS_CONFIG = {
   pending: {
     label: 'Revisión pendiente',
     bandBg: ADMIN_ACCENT,
     bandText: ADMIN_BG,
     icon: 'time-outline' as const,
-    color: ADMIN_ACCENT,
+    color: ADMIN_BG,
     badgeBg: '#FFFBEB',
   },
   approved: {
     label: 'Aprobado',
-    bandBg: '#1B5E20',
+    bandBg: APPROVE_COLOR,
     bandText: '#fff',
     icon: 'checkmark-circle-outline' as const,
-    color: '#2E7D32',
-    badgeBg: '#F1F8E9',
+    color: APPROVE_COLOR,
+    badgeBg: '#E1F5EE',
   },
   rejected: {
     label: 'Rechazado',
-    bandBg: '#B71C1C',
+    bandBg: REJECT_COLOR,
     bandText: '#fff',
     icon: 'close-circle-outline' as const,
-    color: '#C62828',
-    badgeBg: '#FFF0F0',
+    color: REJECT_COLOR,
+    badgeBg: '#FFEBEE',
   },
 };
 
@@ -360,7 +363,7 @@ function DetailModal({
                 disabled={acting}
                 activeOpacity={0.8}
               >
-                <Ionicons name="close" size={18} color={Colors.error} />
+                <Ionicons name="close" size={18} color={REJECT_COLOR} />
                 <Text style={det.rejectBtnText}>Rechazar</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -451,7 +454,7 @@ const det = StyleSheet.create({
     gap: 10,
     marginBottom: 12,
   },
-  rejectLabel: { fontSize: 13, fontWeight: '700', color: Colors.error },
+  rejectLabel: { fontSize: 13, fontWeight: '700', color: REJECT_COLOR },
   rejectInput: {
     backgroundColor: '#fff',
     borderRadius: 10,
@@ -477,7 +480,7 @@ const det = StyleSheet.create({
     flex: 2,
     height: 42,
     borderRadius: 10,
-    backgroundColor: Colors.error,
+    backgroundColor: REJECT_COLOR,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -498,18 +501,18 @@ const det = StyleSheet.create({
     height: 52,
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: Colors.error,
+    borderColor: REJECT_COLOR,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  rejectBtnText: { fontSize: 14, fontWeight: '700', color: Colors.error },
+  rejectBtnText: { fontSize: 14, fontWeight: '700', color: REJECT_COLOR },
   approveBtn: {
     flex: 2,
     height: 52,
     borderRadius: 12,
-    backgroundColor: Colors.success,
+    backgroundColor: APPROVE_COLOR,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -756,15 +759,21 @@ export default function AdminRequestsScreen() {
 
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle}>Solicitudes de vendedor</Text>
-          <Text style={styles.headerSub}>Revisá y gestioná las solicitudes</Text>
-        </View>
+        <TouchableOpacity
+          onPress={() => router.navigate('/(admin)/profile')}
+          style={styles.backBtn}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="arrow-back" size={22} color="#fff" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Solicitudes de vendedor</Text>
         {pendingCount > 0 ? (
           <View style={styles.headerBadge}>
             <Text style={styles.headerBadgeText}>{pendingCount}</Text>
           </View>
-        ) : null}
+        ) : (
+          <View style={styles.headerSpacer} />
+        )}
       </View>
 
       {/* Filter tabs */}
@@ -836,20 +845,21 @@ const styles = StyleSheet.create({
     backgroundColor: ADMIN_BG,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingHorizontal: 16,
+    height: 56,
+    gap: 8,
   },
-  headerLeft: { gap: 2 },
-  headerTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  headerSub: { color: 'rgba(255,255,255,0.55)', fontSize: 12 },
+  backBtn: { padding: 2 },
+  headerTitle: { flex: 1, color: '#fff', fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  headerSpacer: { width: 30 },
   headerBadge: {
-    width: 30,
+    minWidth: 30,
     height: 30,
     borderRadius: 15,
     backgroundColor: ADMIN_ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 6,
   },
   headerBadgeText: { color: ADMIN_BG, fontSize: 13, fontWeight: '800' },
 
@@ -962,7 +972,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 44,
     borderRadius: 11,
-    backgroundColor: '#E53935',
+    backgroundColor: REJECT_COLOR,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -973,7 +983,7 @@ const styles = StyleSheet.create({
     flex: 1.6,
     height: 44,
     borderRadius: 11,
-    backgroundColor: '#2E7D32',
+    backgroundColor: APPROVE_COLOR,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

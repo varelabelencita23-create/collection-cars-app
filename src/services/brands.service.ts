@@ -3,9 +3,10 @@ import api from './api';
 export interface Brand {
   _id: string;
   name: string;
-  logo?: string;
-  promoImage?: string;
+  iconUrl?: string;
+  promoImageUrl?: string;
   productCount?: number;
+  order?: number;
 }
 
 const appendFile = (fd: FormData, key: string, uri: string) => {
@@ -21,35 +22,43 @@ const isLocalUri = (uri: string) => !uri.startsWith('http');
 
 export const brandsService = {
   getAll: async (): Promise<Brand[]> => {
-    const { data } = await api.get<{ brands: Brand[] }>('/brands');
+    const { data } = await api.get<{ success: boolean; brands: Brand[] }>('/brands');
     return data.brands ?? [];
   },
 
   getById: async (id: string): Promise<Brand> => {
-    const { data } = await api.get<Brand>(`/brands/${id}`);
-    return data;
+    const { data } = await api.get<{ success: boolean; brand: Brand }>(`/brands/${id}`);
+    return data.brand;
   },
 
-  create: async (name: string, logoUri: string, promoUri?: string): Promise<Brand> => {
+  create: async (name: string, iconUri: string, promoUri?: string): Promise<Brand> => {
     const fd = new FormData();
     fd.append('name', name);
-    appendFile(fd, 'logo', logoUri);
+    appendFile(fd, 'icon', iconUri);
     if (promoUri) appendFile(fd, 'promoImage', promoUri);
-    const { data } = await api.post<Brand>('/brands', fd, {
+    const { data } = await api.post<{ success: boolean; brand: Brand }>('/brands', fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    return data;
+    return data.brand;
   },
 
-  update: async (id: string, name: string, logoUri?: string, promoUri?: string): Promise<Brand> => {
+  update: async (id: string, name: string, iconUri?: string, promoUri?: string): Promise<Brand> => {
     const fd = new FormData();
     fd.append('name', name);
-    if (logoUri && isLocalUri(logoUri)) appendFile(fd, 'logo', logoUri);
+    if (iconUri && isLocalUri(iconUri)) appendFile(fd, 'icon', iconUri);
     if (promoUri && isLocalUri(promoUri)) appendFile(fd, 'promoImage', promoUri);
-    const { data } = await api.put<Brand>(`/brands/${id}`, fd, {
+    const { data } = await api.put<{ success: boolean; brand: Brand }>(`/brands/${id}`, fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    return data;
+    return data.brand;
+  },
+
+  reorder: async (id: string, order: number): Promise<void> => {
+    const fd = new FormData();
+    fd.append('order', String(order));
+    await api.put(`/brands/${id}`, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
   },
 
   deleteById: async (id: string): Promise<void> => {

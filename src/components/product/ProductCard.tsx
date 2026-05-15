@@ -11,8 +11,7 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/colors';
-import { Product } from '../../services/products.service';
-
+import { Product, BrandRef, SellerRef } from '../../services/products.service';
 
 interface ProductCardProps {
   product: Product;
@@ -38,6 +37,13 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
   const opacity = mountAnim;
   const translateY = mountAnim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] });
 
+  const brand = product.brand as BrandRef | string;
+  const brandName = typeof brand === 'object' && brand !== null ? brand.name : (brand as string) ?? '';
+
+  const seller = product.seller as SellerRef;
+  const sellerLogoUri = seller.storeInfo?.bannerImage ?? seller.avatar;
+  const sellerDisplayName = seller.storeInfo?.storeName ?? seller.name;
+
   return (
     <Animated.View style={[styles.card, { width: CARD_WIDTH }, { opacity, transform: [{ translateY }] }]}>
       <TouchableOpacity
@@ -48,8 +54,8 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
         } as any)}
         style={styles.touchable}
       >
-        {/* Image */}
-        <View style={[styles.imageContainer, { height: CARD_WIDTH * 0.85 }]}>
+        {/* Image 1:1 */}
+        <View style={[styles.imageContainer, { width: CARD_WIDTH, height: CARD_WIDTH }]}>
           {imageUri && !imageError ? (
             <Image
               source={{ uri: imageUri }}
@@ -59,9 +65,10 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
             />
           ) : (
             <View style={styles.imagePlaceholder}>
-              <Text style={styles.imagePlaceholderEmoji}>🚗</Text>
+              <Ionicons name="car-outline" size={36} color={Colors.border} />
             </View>
           )}
+
           {/* Heart button */}
           <TouchableOpacity
             style={styles.heartBtn}
@@ -71,31 +78,39 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
             <Ionicons
               name={isFavorite ? 'heart' : 'heart-outline'}
               size={18}
-              color={isFavorite ? Colors.favorite : Colors.textSecondary}
+              color={isFavorite ? Colors.primary : Colors.border}
             />
           </TouchableOpacity>
-
         </View>
 
         {/* Info */}
         <View style={styles.info}>
-          <Text style={styles.name} numberOfLines={2}>{product.name}</Text>
-          <Text style={styles.brand} numberOfLines={1}>{(product.brand as any)?.name ?? product.brand ?? ''}</Text>
+          <Text style={styles.title} numberOfLines={2}>{product.title}</Text>
+          {product.model ? (
+            <Text style={styles.model} numberOfLines={1}>{product.model}</Text>
+          ) : null}
+          {brandName ? (
+            <Text style={styles.brand} numberOfLines={1}>{brandName}</Text>
+          ) : null}
 
-          <View style={styles.bottom}>
-            <View>
-              {product.stock > 0 && (
-                <Text style={styles.stock}>Stock: {product.stock}</Text>
-              )}
-              <Text style={styles.price}>${product.price.toFixed(2)}</Text>
-            </View>
-            {product.seller.avatar ? (
-              <Image source={{ uri: product.seller.avatar }} style={styles.sellerAvatar} />
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>${product.price.toFixed(2)} USD</Text>
+          </View>
+
+          {product.stock > 0 && (
+            <Text style={styles.stock}>Stock: {product.stock}</Text>
+          )}
+
+          {/* Seller row */}
+          <View style={styles.sellerRow}>
+            {sellerLogoUri ? (
+              <Image source={{ uri: sellerLogoUri }} style={styles.sellerLogo} resizeMode="cover" />
             ) : (
-              <View style={styles.sellerAvatarPlaceholder}>
-                <Ionicons name="person" size={12} color={Colors.textLight} />
+              <View style={styles.sellerLogoFallback}>
+                <Ionicons name="storefront-outline" size={12} color={Colors.textSecondary} />
               </View>
             )}
+            <Text style={styles.sellerName} numberOfLines={1}>{sellerDisplayName}</Text>
           </View>
         </View>
       </TouchableOpacity>
@@ -116,8 +131,9 @@ const styles = StyleSheet.create({
   },
   touchable: { flex: 1 },
   imageContainer: {
-    width: '100%',
     backgroundColor: Colors.surfaceElevated,
+    borderRadius: 8,
+    overflow: 'hidden',
     position: 'relative',
   },
   image: { width: '100%', height: '100%' },
@@ -125,10 +141,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#37474F',
-  },
-  imagePlaceholderEmoji: {
-    fontSize: 32,
+    backgroundColor: Colors.surfaceElevated,
   },
   heartBtn: {
     position: 'absolute',
@@ -146,29 +159,49 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 2,
   },
-  info: { padding: 10, gap: 2 },
-  name: {
+  info: { padding: 10, gap: 3 },
+  title: {
     fontSize: 13,
     fontWeight: '700',
     color: Colors.textPrimary,
     lineHeight: 17,
   },
-  brand: { fontSize: 11, color: Colors.textSecondary, marginTop: 1 },
-  bottom: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginTop: 8,
+  model: {
+    fontSize: 11,
+    color: Colors.textSecondary,
   },
-  stock: { fontSize: 10, color: Colors.textLight, marginBottom: 2 },
+  brand: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+  },
+  priceRow: { marginTop: 4 },
   price: { fontSize: 13, fontWeight: '800', color: Colors.textPrimary },
-  sellerAvatar: { width: 24, height: 24, borderRadius: 12 },
-  sellerAvatarPlaceholder: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Colors.divider,
+  stock: { fontSize: 10, color: Colors.textSecondary },
+  sellerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: Colors.divider,
+  },
+  sellerLogo: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+  },
+  sellerLogoFallback: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sellerName: {
+    flex: 1,
+    fontSize: 10,
+    color: Colors.textSecondary,
   },
 });

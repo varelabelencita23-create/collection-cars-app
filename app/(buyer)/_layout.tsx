@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useContext } from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { View, Text, StyleSheet } from 'react-native';
@@ -20,7 +20,7 @@ function TabIcon({ name, outlineName, focused }: { name: keyof typeof Ionicons.g
 }
 
 function FavIcon({ focused }: { focused: boolean }) {
-  const { count } = useFavorites();
+  const { count } = useContext(FavoritesContext);
   return (
     <View>
       <Ionicons
@@ -59,56 +59,50 @@ const badge = StyleSheet.create({
 
 export default function BuyerLayout() {
   const insets = useSafeAreaInsets();
-  const [favorites, setFavorites] = useState<string[]>([]);
-
-  const toggleFavorite = (id: string) => {
-    setFavorites(prev =>
-      prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]
-    );
-  };
+  const favHook = useFavorites();
 
   return (
-    <FavoritesContext.Provider value={{ favorites, toggleFavorite }}>
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: {
-          backgroundColor: Colors.tabBarBg,
-          borderTopWidth: 0,
-          height: 54 + insets.bottom,
-          paddingBottom: insets.bottom,
-        },
-        tabBarActiveTintColor: Colors.white,
-        tabBarInactiveTintColor: 'rgba(255,255,255,0.45)',
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-          marginBottom: 2,
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="home"
-        options={{
-          tabBarLabel: 'Inicio',
-          tabBarIcon: ({ focused }) => <TabIcon name="home" outlineName="home-outline" focused={focused} />,
+    <FavoritesContext.Provider value={favHook}>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarStyle: {
+            backgroundColor: Colors.tabBarBg,
+            borderTopWidth: 0,
+            height: 54 + insets.bottom,
+            paddingBottom: insets.bottom,
+          },
+          tabBarActiveTintColor: Colors.white,
+          tabBarInactiveTintColor: 'rgba(255,255,255,0.45)',
+          tabBarLabelStyle: {
+            fontSize: 11,
+            fontWeight: '600',
+            marginBottom: 2,
+          },
         }}
-      />
-      <Tabs.Screen
-        name="favorites"
-        options={{
-          tabBarLabel: 'Favoritos',
-          tabBarIcon: ({ focused }) => <FavIcon focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          tabBarLabel: 'Perfil',
-          tabBarIcon: ({ focused }) => <TabIcon name="person" outlineName="person-outline" focused={focused} />,
-        }}
-      />
-    </Tabs>
+      >
+        <Tabs.Screen
+          name="home"
+          options={{
+            tabBarLabel: 'Inicio',
+            tabBarIcon: ({ focused }) => <TabIcon name="home" outlineName="home-outline" focused={focused} />,
+          }}
+        />
+        <Tabs.Screen
+          name="favorites"
+          options={{
+            tabBarLabel: 'Favoritos',
+            tabBarIcon: ({ focused }) => <FavIcon focused={focused} />,
+          }}
+        />
+        <Tabs.Screen
+          name="profile"
+          options={{
+            tabBarLabel: 'Perfil',
+            tabBarIcon: ({ focused }) => <TabIcon name="person" outlineName="person-outline" focused={focused} />,
+          }}
+        />
+      </Tabs>
     </FavoritesContext.Provider>
   );
 }

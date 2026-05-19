@@ -80,10 +80,6 @@ export const storesService = {
     }
     const { data } = await api.put<{ success: boolean; storeInfo: StoreInfo }>('/stores/me', fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      transformRequest: (body, headers) => {
-        if (headers) delete (headers as Record<string, unknown>)['Content-Type'];
-        return body;
-      },
     });
     return data.storeInfo;
   },

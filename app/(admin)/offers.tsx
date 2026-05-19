@@ -23,7 +23,7 @@ import { useFocusEffect, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { offersService, Promotion } from '../../src/services/offers.service';
-import { storesService, Store } from '../../src/services/stores.service';
+import { usersService, AdminSeller } from '../../src/services/users.service';
 
 const ACCENT = '#FDC010';
 const DARK = '#37474F';
@@ -247,8 +247,8 @@ function StorePickerModal({
   onSelect,
   onClose,
 }: {
-  sellers: Store[];
-  onSelect: (s: Store) => void;
+  sellers: AdminSeller[];
+  onSelect: (s: AdminSeller) => void;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -350,8 +350,8 @@ function CreateModal({
 }) {
   const insets = useSafeAreaInsets();
   const [imageAsset, setImageAsset] = useState<{ uri: string; mimeType: string } | null>(null);
-  const [linkedStore, setLinkedStore] = useState<Store | null>(null);
-  const [sellers, setSellers] = useState<Store[]>([]);
+  const [linkedStore, setLinkedStore] = useState<AdminSeller | null>(null);
+  const [sellers, setSellers] = useState<AdminSeller[]>([]);
   const [sellersLoading, setSellersLoading] = useState(type === 'new_store');
   const [pickerVisible, setPickerVisible] = useState(false);
   const [showSourceModal, setShowSourceModal] = useState(false);
@@ -360,9 +360,9 @@ function CreateModal({
 
   React.useEffect(() => {
     if (type !== 'new_store') return;
-    storesService
-      .getAll()
-      .then(setSellers)
+    usersService
+      .getSellers()
+      .then(data => setSellers(data.filter(s => s.isActive)))
       .catch(() => setSellers([]))
       .finally(() => setSellersLoading(false));
   }, [type]);

@@ -55,7 +55,10 @@
       "Bash(Get-ChildItem *)",
       "Bash(Select-Object -Property FullName, PSIsContainer)",
       "Bash(Format-List)",
-      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\" -Recurse -Directory | Where-Object {$_.Name -match \"backend|server|routes|models|api\"} | Sort-Object FullName)"
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\" -Recurse -Directory | Where-Object {$_.Name -match \"backend|server|routes|models|api\"} | Sort-Object FullName)",
+      "Bash(Sort-Object FullName)",
+      "Bash(ConvertTo-Csv -NoTypeInformation)",
+      "Bash(Out-String)"
     ]
   }
 }

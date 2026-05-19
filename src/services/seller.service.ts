@@ -26,16 +26,4 @@ export const sellerService = {
   rejectRequest: async (id: string, comment?: string) => {
     await api.put(`/seller-requests/${id}/reject`, comment ? { comment } : undefined);
   },
-
-  pauseSeller: async (requestId: string) => {
-    await api.patch(`/seller-requests/${requestId}/pause`);
-  },
-
-  reactivateSeller: async (requestId: string) => {
-    await api.patch(`/seller-requests/${requestId}/reactivate`);
-  },
-
-  deleteSeller: async (requestId: string) => {
-    await api.delete(`/seller-requests/${requestId}`);
-  },
 };

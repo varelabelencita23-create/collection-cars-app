@@ -421,7 +421,7 @@ export default function HomeScreen({ profileRoute }: Props) {
       const seller = p.seller;
       if (!seller) return true;
       if (seller.isActive === false) return false;
-      if (seller.sellerStatus === 'paused' || seller.sellerStatus === 'suspended') return false;
+      if (seller.sellerStatus === 'paused') return false;
       return true;
     });
     if (search.trim()) {

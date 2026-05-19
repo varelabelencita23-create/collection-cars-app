@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { sellerService } from '../../src/services/seller.service';
+import { usersService } from '../../src/services/users.service';
 import { formatDateES } from '../../src/utils/formatDate';
 import { useFocusEffect, router } from 'expo-router';
 
@@ -163,7 +164,7 @@ function DetailModal({
     return () => clearTimeout(t);
   }, [successMsg]);
 
-  const vendorChipCfg = !vendorStatus.isActive
+  const vendorChipCfg = (!vendorStatus.isActive && vendorStatus.sellerStatus !== 'paused')
     ? { label: 'Eliminado', bg: '#FFEBEE', text: REJECT_COLOR, icon: 'close-circle-outline' as const }
     : vendorStatus.sellerStatus === 'paused'
     ? { label: 'Pausado', bg: '#FFF8E1', text: '#E67E22', icon: 'pause-circle-outline' as const }
@@ -214,8 +215,8 @@ function DetailModal({
   const handlePauseSeller = async () => {
     setActing(true);
     try {
-      await sellerService.pauseSeller(item._id);
-      const next = { sellerStatus: 'paused', isActive: true };
+      await usersService.pauseSeller(item.user!._id);
+      const next = { sellerStatus: 'paused', isActive: false };
       setVendorStatus(next);
       onVendorStateChanged(item._id, next.sellerStatus, next.isActive);
       setSuccessMsg('Vendedor pausado. Sus productos están ocultos.');
@@ -230,7 +231,7 @@ function DetailModal({
   const handleReactivateSeller = async () => {
     setActing(true);
     try {
-      await sellerService.reactivateSeller(item._id);
+      await usersService.reactivateSeller(item.user!._id);
       const next = { sellerStatus: 'approved', isActive: true };
       setVendorStatus(next);
       onVendorStateChanged(item._id, next.sellerStatus, next.isActive);
@@ -255,7 +256,7 @@ function DetailModal({
           onPress: async () => {
             setActing(true);
             try {
-              await sellerService.deleteSeller(item._id);
+              await usersService.degradeSeller(item.user!._id);
               const next = { sellerStatus: 'approved', isActive: false };
               setVendorStatus(next);
               onVendorStateChanged(item._id, next.sellerStatus, next.isActive);
@@ -415,7 +416,7 @@ function DetailModal({
                     <Text style={det.successText}>{successMsg}</Text>
                   </View>
                 ) : null}
-                {vendorStatus.isActive ? (
+                {(vendorStatus.isActive || vendorStatus.sellerStatus === 'paused') ? (
                   <View style={det.vendorActions}>
                     {vendorStatus.sellerStatus !== 'paused' ? (
                       <TouchableOpacity

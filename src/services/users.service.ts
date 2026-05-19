@@ -35,11 +35,6 @@ export const usersService = {
     }
     const { data } = await api.put<{ success: boolean; user: User }>('/users/me', fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      transformRequest: (body, headers) => {
-        // Dejar que React Native XHR setee el boundary correcto
-        if (headers) delete (headers as Record<string, unknown>)['Content-Type'];
-        return body;
-      },
     });
     return data.user;
   },

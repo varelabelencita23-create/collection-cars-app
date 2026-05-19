@@ -27,6 +27,7 @@ import { usersService } from '../../src/services/users.service';
 import { sellerService } from '../../src/services/seller.service';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
+import { formatDateES } from '../../src/utils/formatDate';
 
 const { width } = Dimensions.get('window');
 const ADMIN_BG = '#37474F';
@@ -186,6 +187,7 @@ export default function AdminProfileScreen() {
   const initials = user?.name
     ? user.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
     : 'A';
+  const memberSince = user?.createdAt ? formatDateES(user.createdAt) : null;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -307,6 +309,9 @@ export default function AdminProfileScreen() {
               <Ionicons name="shield-checkmark-outline" size={12} color={ADMIN_ACCENT} />
               <Text style={styles.roleText}>Administrador</Text>
             </View>
+            {memberSince ? (
+              <Text style={styles.memberSince}>Miembro desde {memberSince}</Text>
+            ) : null}
           </View>
 
           {/* Stats strip */}
@@ -477,6 +482,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   roleText: { fontSize: 11, fontWeight: '700', color: ADMIN_ACCENT },
+  memberSince: { fontSize: 12, color: Colors.textLight, fontStyle: 'italic', marginTop: 2 },
 
   pausedBanner: {
     flexDirection: 'row',

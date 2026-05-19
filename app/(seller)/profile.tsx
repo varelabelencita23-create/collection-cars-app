@@ -26,6 +26,7 @@ import { productsService } from '../../src/services/products.service';
 import { usersService } from '../../src/services/users.service';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
+import { formatDateES } from '../../src/utils/formatDate';
 
 const { width } = Dimensions.get('window');
 
@@ -679,6 +680,7 @@ export default function SellerProfileScreen() {
     : 'V';
 
   const storeInfo = user?.storeInfo;
+  const memberSince = user?.createdAt ? formatDateES(user.createdAt) : null;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -730,7 +732,7 @@ export default function SellerProfileScreen() {
 
         {/* Avatar */}
         <View style={styles.avatarSection}>
-          <View style={styles.avatarRing}>
+          <TouchableOpacity style={styles.avatarRing} onPress={() => setEditVisible(true)} activeOpacity={0.85}>
             {user?.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
             ) : (
@@ -738,7 +740,10 @@ export default function SellerProfileScreen() {
                 <Text style={styles.avatarText}>{initials}</Text>
               </View>
             )}
-          </View>
+            <View style={styles.avatarEditBadge}>
+              <Ionicons name="pencil" size={11} color={Colors.textPrimary} />
+            </View>
+          </TouchableOpacity>
           <Text style={styles.userName}>{user?.name ?? 'Vendedor'}</Text>
           <Text style={styles.userEmail}>{user?.email ?? ''}</Text>
           <View style={styles.roleBadge}>
@@ -747,6 +752,9 @@ export default function SellerProfileScreen() {
           </View>
           {storeInfo?.storeName ? (
             <Text style={styles.storeName}>{storeInfo.storeName}</Text>
+          ) : null}
+          {memberSince ? (
+            <Text style={styles.memberSince}>Miembro desde {memberSince}</Text>
           ) : null}
         </View>
 
@@ -854,6 +862,20 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: Colors.accent,
     marginBottom: 4,
+    position: 'relative',
+  },
+  avatarEditBadge: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: Colors.background,
   },
   avatar: {
     width: 76,
@@ -872,6 +894,7 @@ const styles = StyleSheet.create({
   userName: { fontSize: Math.min(width * 0.05, 20), fontWeight: '800', color: Colors.textPrimary },
   userEmail: { fontSize: 13, color: Colors.textSecondary },
   storeName: { fontSize: 13, color: Colors.textSecondary, fontStyle: 'italic' },
+  memberSince: { fontSize: 12, color: Colors.textLight, fontStyle: 'italic', marginTop: 2 },
   roleBadge: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -275,7 +275,7 @@ export default function ProfileScreen() {
       >
         {/* Profile card */}
         <View style={styles.profileCard}>
-          <View style={styles.avatarRing}>
+          <TouchableOpacity style={styles.avatarRing} onPress={openEdit} activeOpacity={0.85}>
             {user?.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.avatar} />
             ) : (
@@ -283,7 +283,10 @@ export default function ProfileScreen() {
                 <Ionicons name="person" size={38} color={Colors.white} />
               </View>
             )}
-          </View>
+            <View style={styles.avatarEditBadge}>
+              <Ionicons name="pencil" size={11} color={Colors.textPrimary} />
+            </View>
+          </TouchableOpacity>
 
           <Text style={styles.name}>{user?.name ?? 'Usuario'}</Text>
           <Text style={styles.email}>{user?.email ?? ''}</Text>
@@ -428,6 +431,20 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: Colors.accent,
     marginBottom: 4,
+    position: 'relative',
+  },
+  avatarEditBadge: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: Colors.headerBg,
   },
   avatar: {
     width: 80,

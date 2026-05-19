@@ -169,16 +169,18 @@ function StoreDetailModal({
               </View>
               <Text style={dm.heroStoreName}>{storeName}</Text>
               <Text style={dm.heroSellerName}>{seller.name}</Text>
-              <View style={[dm.statusBadge, seller.isActive ? dm.statusActive : dm.statusSuspended]}>
-                <Ionicons
-                  name={seller.isActive ? 'checkmark-circle' : 'pause-circle'}
-                  size={14}
-                  color={seller.isActive ? ACTIVE_COLOR : SUSPENDED_COLOR}
-                />
-                <Text style={[dm.statusText, { color: seller.isActive ? ACTIVE_COLOR : SUSPENDED_COLOR }]}>
-                  {seller.isActive ? 'Activa' : 'Suspendida'}
-                </Text>
-              </View>
+              {(() => {
+                const isPaused = !seller.isActive && (seller as any).sellerStatus === 'paused';
+                const statusColor = seller.isActive ? ACTIVE_COLOR : isPaused ? '#E65100' : SUSPENDED_COLOR;
+                const statusLabel = seller.isActive ? 'Activa' : isPaused ? 'Pausada' : 'Suspendida';
+                const statusIcon = seller.isActive ? 'checkmark-circle' : isPaused ? 'pause-circle' : 'ban';
+                return (
+                  <View style={[dm.statusBadge, seller.isActive ? dm.statusActive : dm.statusSuspended]}>
+                    <Ionicons name={statusIcon as any} size={14} color={statusColor} />
+                    <Text style={[dm.statusText, { color: statusColor }]}>{statusLabel}</Text>
+                  </View>
+                );
+              })()}
             </View>
 
             {/* Info rows */}
@@ -404,11 +406,16 @@ function StoreCard({ seller, onPress }: { seller: AdminSeller; onPress: () => vo
         <Text style={styles.cardSellerName} numberOfLines={1}>{seller.name}</Text>
         <Text style={styles.cardEmail} numberOfLines={1}>{seller.email}</Text>
       </View>
-      <View style={[styles.statusPill, seller.isActive ? styles.statusPillActive : styles.statusPillOff]}>
-        <Text style={[styles.statusPillText, { color: seller.isActive ? ACTIVE_COLOR : SUSPENDED_COLOR }]}>
-          {seller.isActive ? 'Activa' : 'Suspendida'}
-        </Text>
-      </View>
+      {(() => {
+        const isPaused = !seller.isActive && (seller as any).sellerStatus === 'paused';
+        const label = seller.isActive ? 'Activa' : isPaused ? 'Pausada' : 'Suspendida';
+        const textColor = seller.isActive ? ACTIVE_COLOR : isPaused ? '#E65100' : SUSPENDED_COLOR;
+        return (
+          <View style={[styles.statusPill, seller.isActive ? styles.statusPillActive : styles.statusPillOff]}>
+            <Text style={[styles.statusPillText, { color: textColor }]}>{label}</Text>
+          </View>
+        );
+      })()}
     </TouchableOpacity>
   );
 }

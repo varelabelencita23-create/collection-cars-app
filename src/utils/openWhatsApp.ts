@@ -2,17 +2,22 @@ import { Linking, Alert } from 'react-native';
 
 export async function openWhatsApp(phone: string, message = ''): Promise<void> {
   const cleaned = phone.replace(/\D/g, '');
-  const number = cleaned.startsWith('54') ? cleaned : `54${cleaned}`;
+  if (!cleaned) {
+    Alert.alert('Sin teléfono', 'Este vendedor no tiene número de WhatsApp registrado.');
+    return;
+  }
   const encodedMsg = encodeURIComponent(message);
-  // whatsapp:// scheme abre WhatsApp directo en Android e iOS sin pasar por el browser
-  const url = `whatsapp://send?phone=${number}&text=${encodedMsg}`;
+  // wa.me is universally supported: opens WhatsApp app if installed, browser otherwise
+  const url = `https://wa.me/${cleaned}?text=${encodedMsg}`;
 
   try {
-    await Linking.openURL(url);
+    const supported = await Linking.canOpenURL(url);
+    if (supported) {
+      await Linking.openURL(url);
+    } else {
+      Alert.alert('WhatsApp no disponible', 'No se pudo abrir WhatsApp. Instalá la app o intentá desde el navegador.');
+    }
   } catch {
-    Alert.alert(
-      'WhatsApp no disponible',
-      'Instalá WhatsApp para contactar al vendedor.',
-    );
+    Alert.alert('Error', 'No se pudo abrir WhatsApp. Intentá de nuevo.');
   }
 }

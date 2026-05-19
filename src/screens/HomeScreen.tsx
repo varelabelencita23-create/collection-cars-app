@@ -1,4 +1,5 @@
 import React, { useState, useContext, useRef, useEffect, useMemo, useCallback } from 'react';
+const bannerOfertasDefault = require('../../assets/banner-ofertas-default.png');
 import {
   View,
   Text,
@@ -487,9 +488,8 @@ export default function HomeScreen({ profileRoute }: Props) {
           <Text style={styles.bannerPlaceholderText}>No se pudieron cargar las publicidades</Text>
         </View>
       ) : banners.length === 0 ? (
-        <View style={[styles.bannerContainer, styles.bannerPlaceholder]}>
-          <Ionicons name="image-outline" size={40} color="rgba(255,255,255,0.45)" />
-          <Text style={styles.bannerPlaceholderText}>Sin promociones activas</Text>
+        <View style={styles.bannerContainer}>
+          <Image source={bannerOfertasDefault} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
         </View>
       ) : (
         <View style={styles.bannerContainer}>
@@ -543,34 +543,29 @@ export default function HomeScreen({ profileRoute }: Props) {
         </View>
       )}
 
-      {/* Filter chips */}
-      <View style={styles.filtersRow}>
-        <View style={styles.filtersTitleGroup}>
-          <SectionTitle>Filtros</SectionTitle>
-          <TouchableOpacity
-            onPress={() => setBrandsModalVisible(true)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.verTodosText}>Ver todos</Text>
-          </TouchableOpacity>
+      {/* Filter chips — Explorar section */}
+      <View style={styles.exploreRow}>
+        <View style={styles.exploreTitleGroup}>
+          <Text style={styles.exploreTitle}>Explorar</Text>
+          <Text style={styles.exploreSubtitle}>Filtra por marca, colección y más</Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={styles.resultsText}>{productList.length} Resultados</Text>
-          <TouchableOpacity
-            style={[styles.filterBtn, hasActiveFilters && styles.filterBtnActive]}
-            onPress={openFilterModal}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="options-outline" size={14} color={hasActiveFilters ? Colors.textPrimary : Colors.textSecondary} />
-            <Text style={[styles.filterBtnText, hasActiveFilters && styles.filterBtnTextActive]}>
-              Filtrar
-            </Text>
-            {hasActiveFilters ? (
-              <View style={styles.filterBadge} />
-            ) : null}
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={[styles.filterIconBtn, hasActiveFilters && styles.filterIconBtnActive]}
+          onPress={openFilterModal}
+          activeOpacity={0.75}
+        >
+          <Ionicons name="options-outline" size={18} color={hasActiveFilters ? Colors.primary : Colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+      <View style={styles.filtersBrandRow}>
+        <TouchableOpacity
+          onPress={() => setBrandsModalVisible(true)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          activeOpacity={0.7}
+          style={styles.verTodosBtn}
+        >
+          <Text style={styles.verTodosText}>Ver todos →</Text>
+        </TouchableOpacity>
       </View>
       <ScrollView
         horizontal
@@ -612,33 +607,55 @@ export default function HomeScreen({ profileRoute }: Props) {
         </View>
       ) : storePromos.length > 0 ? (
         <View style={styles.section}>
-          <SectionTitle>Tiendas Destacadas</SectionTitle>
+          <View style={styles.sectionHeaderRow}>
+            <SectionTitle>Tiendas Destacadas</SectionTitle>
+            <TouchableOpacity hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={styles.verTodosText}>Ver todos</Text>
+            </TouchableOpacity>
+          </View>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.storiesScroll}
+            contentContainerStyle={styles.featuredStoresScroll}
           >
-            {storePromos.map((promo, i) => (
-              <TouchableOpacity
-                key={promo._id}
-                onPress={() => {
-                  setStoryItems(storePromos);
-                  setStoryIndex(i);
-                  setStoryVisible(true);
-                }}
-                activeOpacity={0.85}
-                style={styles.storyWrapper}
-              >
-                <View style={styles.storyRing}>
-                  <Image source={{ uri: promo.imageUrl }} style={styles.storyThumb} resizeMode="cover" />
-                </View>
-                {promo.linkedStoreId?.storeInfo?.storeName ? (
-                  <Text style={styles.storyLabel} numberOfLines={1}>
-                    {promo.linkedStoreId.storeInfo.storeName}
-                  </Text>
-                ) : null}
-              </TouchableOpacity>
-            ))}
+            {storePromos.map((promo, i) => {
+              const storeName = promo.linkedStoreId?.storeInfo?.storeName ?? 'Tienda';
+              return (
+                <TouchableOpacity
+                  key={promo._id}
+                  onPress={() => {
+                    if (promo.linkedStoreId?._id) {
+                      router.push(getStoreRoute(promo.linkedStoreId._id) as any);
+                    } else {
+                      setStoryItems(storePromos);
+                      setStoryIndex(i);
+                      setStoryVisible(true);
+                    }
+                  }}
+                  activeOpacity={0.88}
+                  style={styles.featuredCard}
+                >
+                  <Image source={{ uri: promo.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                  <LinearGradient
+                    colors={['transparent', 'rgba(0,0,0,0.72)']}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  {/* Small avatar top-left */}
+                  <View style={styles.featuredAvatar}>
+                    <Image source={{ uri: promo.imageUrl }} style={styles.featuredAvatarImg} resizeMode="cover" />
+                  </View>
+                  {/* Bottom info */}
+                  <View style={styles.featuredBottom}>
+                    <Text style={styles.featuredCatLabel}>Tiendas</Text>
+                    <Text style={styles.featuredStoreName} numberOfLines={1}>{storeName}</Text>
+                    <View style={styles.featuredBadge}>
+                      <Ionicons name="checkmark-circle" size={12} color="#fff" />
+                      <Text style={styles.featuredBadgeText}>Official</Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         </View>
       ) : null}
@@ -1013,27 +1030,91 @@ const styles = StyleSheet.create({
   },
   bannerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.4)' },
   bannerDotActive: { backgroundColor: Colors.primary, width: 16 },
-  filtersRow: {
+  // Explore header
+  exploreRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: SPACING, marginTop: 14, marginBottom: 8,
+    paddingHorizontal: SPACING, marginTop: 14, marginBottom: 4,
   },
-  resultsText: { fontSize: 11, color: Colors.textSecondary },
+  exploreTitleGroup: { gap: 1 },
+  exploreTitle: { fontSize: 18, fontWeight: '800', color: Colors.textPrimary },
+  exploreSubtitle: { fontSize: 12, color: Colors.textSecondary },
+  filterIconBtn: {
+    width: 40, height: 40, borderRadius: 12,
+    borderWidth: 1.5, borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  filterIconBtnActive: { borderColor: Colors.primary, backgroundColor: Colors.primary + '18' },
+  filtersBrandRow: {
+    paddingHorizontal: SPACING, marginBottom: 8, alignItems: 'flex-end',
+  },
+  verTodosBtn: {},
+
   chipsScroll: { paddingHorizontal: SPACING, gap: 8, paddingBottom: 4 },
   chipsLoading: { paddingHorizontal: 8, justifyContent: 'center', height: 34 },
   chip: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6,
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 7,
     borderRadius: 20, borderWidth: 1.5, borderColor: '#CFD8DC',
     backgroundColor: Colors.surface, gap: 6,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
   },
-  chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  chipActive: { backgroundColor: Colors.headerBg, borderColor: Colors.headerBg },
   chipText: { fontSize: 13, color: '#37474F', fontWeight: '500' },
-  chipTextActive: { color: Colors.textPrimary, fontWeight: '700' },
-  chipLogo: { width: 20, height: 20, borderRadius: 4 },
+  chipTextActive: { color: '#fff', fontWeight: '700' },
+  chipLogo: { width: 22, height: 22, borderRadius: 5 },
   chipLogoFallback: {
-    width: 20, height: 20, borderRadius: 4,
+    width: 22, height: 22, borderRadius: 5,
     backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center',
   },
   section: { marginTop: 18, paddingHorizontal: SPACING, gap: 12 },
+  sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  verTodosText: { fontSize: 12, fontWeight: '600', color: Colors.primary },
+
+  // Premium featured store cards (reference image style)
+  featuredStoresScroll: { paddingBottom: 4, gap: 12 },
+  featuredCard: {
+    width: 150,
+    height: 210,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: Colors.headerBg,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  featuredAvatar: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.8)',
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  featuredAvatarImg: { width: '100%', height: '100%' },
+  featuredBottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: 12,
+    gap: 2,
+  },
+  featuredCatLabel: { fontSize: 10, fontWeight: '700', color: '#FDC010', letterSpacing: 0.5 },
+  featuredStoreName: { fontSize: 15, fontWeight: '800', color: '#fff', lineHeight: 20 },
+  featuredBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 2,
+  },
+  featuredBadgeText: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.85)' },
   prodHeader: { paddingTop: 18, paddingBottom: 6, paddingHorizontal: SPACING },
   storiesScroll: { paddingBottom: 4, gap: 12 },
   storyWrapper: { alignItems: 'center', gap: 6, width: 110 },
@@ -1075,20 +1156,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDC010', borderRadius: 10,
   },
   clearBtnText: { fontSize: 14, fontWeight: '700', color: '#37474F' },
-
-  // Filter button
-  filterBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8,
-    borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surface,
-  },
-  filterBtnActive: { borderColor: Colors.primary, backgroundColor: Colors.primary + '22' },
-  filterBtnText: { fontSize: 11, fontWeight: '600', color: Colors.textSecondary },
-  filterBtnTextActive: { color: Colors.primary, fontWeight: '700' },
-  filterBadge: {
-    width: 6, height: 6, borderRadius: 3,
-    backgroundColor: Colors.primary, marginLeft: 2,
-  },
 
   // Filter modal
   filterOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
@@ -1143,13 +1210,7 @@ const styles = StyleSheet.create({
   },
   filterApplyText: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
 
-  // Filters row title group
-  filtersTitleGroup: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-  },
-  verTodosText: {
-    fontSize: 12, fontWeight: '600', color: Colors.primary,
-  },
+  verTodosText: { fontSize: 12, fontWeight: '600', color: Colors.primary },
 
   // All brands modal
   allBrandsOverlay: {

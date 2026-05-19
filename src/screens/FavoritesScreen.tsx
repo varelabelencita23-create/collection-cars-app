@@ -148,10 +148,10 @@ export default function FavoritesScreen() {
   const { user } = useAuthStore();
   const { favorites, isLoading, toggleFavorite, clearAll, count } = useContext(FavoritesContext);
 
-  const homeRoute = user?.role === 'seller'
+  const backRoute = user?.role === 'seller'
     ? '/(seller)/home'
     : user?.role === 'admin'
-    ? '/(admin)/home'
+    ? '/(admin)/profile'
     : '/(buyer)/home';
 
   const handleClearAll = () => {
@@ -170,16 +170,21 @@ export default function FavoritesScreen() {
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
 
       <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.homeBtn}
+          onPress={() => router.navigate(backRoute as any)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="arrow-back" size={24} color={Colors.white} />
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>Favoritos</Text>
-        {count > 0 && (
-          <TouchableOpacity
-            style={styles.clearBtn}
-            onPress={handleClearAll}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="trash-outline" size={20} color={Colors.error} />
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          style={[styles.homeBtn, !count && { opacity: 0 }, !count && { pointerEvents: 'none' } as any]}
+          onPress={count > 0 ? handleClearAll : undefined}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="trash-outline" size={20} color={Colors.error} />
+        </TouchableOpacity>
       </View>
 
       {isLoading ? (
@@ -208,7 +213,7 @@ export default function FavoritesScreen() {
               <Text style={styles.emptyTitle}>No tenés favoritos aún</Text>
               <TouchableOpacity
                 style={styles.exploreBtn}
-                onPress={() => router.push(homeRoute as any)}
+                onPress={() => router.push(backRoute as any)}
                 activeOpacity={0.85}
               >
                 <Text style={styles.exploreBtnText}>Explorar productos</Text>
@@ -227,12 +232,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.headerBg,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 14,
   },
-  headerTitle: { color: Colors.white, fontSize: 17, fontWeight: '700' },
-  clearBtn: { position: 'absolute', right: 16 },
+  homeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { paddingHorizontal: 16, paddingTop: 12 },
   hint: { fontSize: 12, color: Colors.textLight, textAlign: 'right', marginBottom: 8 },

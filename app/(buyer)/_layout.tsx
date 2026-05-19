@@ -4,7 +4,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { View, Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
-import { useFavorites } from '../../src/hooks/useFavorites';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 
 export { FavoritesContext };
@@ -59,11 +58,9 @@ const badge = StyleSheet.create({
 
 export default function BuyerLayout() {
   const insets = useSafeAreaInsets();
-  const favHook = useFavorites();
 
   return (
-    <FavoritesContext.Provider value={favHook}>
-      <Tabs
+    <Tabs
         screenOptions={{
           headerShown: false,
           tabBarStyle: {
@@ -103,6 +100,5 @@ export default function BuyerLayout() {
           }}
         />
       </Tabs>
-    </FavoritesContext.Provider>
   );
 }

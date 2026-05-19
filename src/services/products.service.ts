@@ -10,6 +10,8 @@ export interface SellerRef {
   _id: string;
   name: string;
   avatar?: string;
+  isActive?: boolean;
+  sellerStatus?: string;
   storeInfo?: {
     storeName: string;
     bannerImage?: string;
@@ -32,6 +34,7 @@ export interface Product {
   brand: BrandRef | string;
   stock: number;
   seller: SellerRef;
+  condition?: 'nuevo' | 'sin_uso' | 'usado';
   isFavorite?: boolean;
   createdAt?: string;
 }
@@ -48,6 +51,7 @@ export interface ProductFilters {
   limit?: number;
   brand?: string;
   search?: string;
+  seller?: string;
 }
 
 export interface CreateProductPayload {
@@ -57,6 +61,7 @@ export interface CreateProductPayload {
   brand: string;
   description?: string;
   stock?: number;
+  condition?: 'nuevo' | 'sin_uso' | 'usado';
 }
 
 export const productsService = {
@@ -74,13 +79,13 @@ export const productsService = {
 
   create: async (payload: CreateProductPayload | FormData): Promise<Product> => {
     if (payload instanceof FormData) {
-      const { data } = await api.post<Product>('/products', payload, {
+      const { data } = await api.post<{ success: boolean; product: Product }>('/products', payload, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      return data;
+      return data.product;
     }
-    const { data } = await api.post<Product>('/products', payload);
-    return data;
+    const { data } = await api.post<{ success: boolean; product: Product }>('/products', payload);
+    return data.product;
   },
 
   getById: async (id: string): Promise<Product> => {

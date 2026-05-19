@@ -148,12 +148,21 @@ export default function FavoritesScreen() {
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
 
       <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.homeBtn}
+          onPress={() => router.navigate('/(buyer)/home' as any)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="home-outline" size={22} color={Colors.white} />
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>Favoritos</Text>
-        {count > 0 && (
-          <TouchableOpacity onPress={handleClearAll} style={styles.clearAllBtn}>
-            <Text style={styles.clearAll}>Limpiar todo</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          style={[styles.homeBtn, !count && { opacity: 0 }]}
+          onPress={count > 0 ? handleClearAll : undefined}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Text style={styles.clearAll}>Limpiar</Text>
+        </TouchableOpacity>
       </View>
 
       {isLoading ? (
@@ -203,13 +212,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.headerBg,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 14,
   },
-  headerTitle: { color: Colors.white, fontSize: 17, fontWeight: '700' },
-  clearAllBtn: { position: 'absolute', right: 16 },
-  clearAll: { fontSize: 13, color: Colors.error, fontWeight: '600' },
+  homeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  clearAll: { fontSize: 12, color: Colors.error, fontWeight: '600' },
   loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   countRow: {
     flexDirection: 'row',

@@ -19,11 +19,35 @@ import {
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../constants/colors';
 import { LoadingSpinner } from '../components/ui/LoadingSpinner';
 import { productsService, Product } from '../services/products.service';
 import { brandsService, Brand } from '../services/brands.service';
 import { formatPrice } from '../utils/formatPrice';
+import { useAuthStore } from '../store/authStore';
+
+const CONDITIONS = ['nuevo', 'sin_uso', 'usado'] as const;
+type Condition = typeof CONDITIONS[number];
+const CONDITION_LABELS: Record<Condition, string> = {
+  nuevo: 'Nuevo',
+  sin_uso: 'Sin uso',
+  usado: 'Usado',
+};
+
+async function pickImageFromSource(source: 'library' | 'camera'): Promise<ImagePicker.ImagePickerAsset | null> {
+  if (source === 'library') {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') { Alert.alert('Permiso necesario', 'Permitir acceso a la galería.'); return null; }
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
+    return r.canceled ? null : r.assets[0];
+  } else {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') { Alert.alert('Permiso necesario', 'Permitir acceso a la cámara.'); return null; }
+    const r = await ImagePicker.launchCameraAsync({ quality: 0.85 });
+    return r.canceled ? null : r.assets[0];
+  }
+}
 
 interface Props {
   addRoute: string;
@@ -50,12 +74,32 @@ function EditProductModal({
   const [priceStr, setPriceStr] = useState<string>(String(raw.price ?? ''));
   const [stockStr, setStockStr] = useState<string>(String(raw.stock ?? 1));
   const [description, setDescription] = useState<string>(raw.description ?? product.description ?? '');
+  const [condition, setCondition] = useState<Condition>(product.condition ?? 'nuevo');
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(
     brands.find(b => b._id === (typeof raw.brand === 'object' ? raw.brand?._id : raw.brand)) ?? null
   );
   const [pickerVisible, setPickerVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Photo state
+  const [keptImages, setKeptImages] = useState<string[]>(product.images ?? []);
+  const [newPhotos, setNewPhotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
+  const totalPhotos = keptImages.length + newPhotos.length;
+
+  const pickNewPhoto = () => {
+    Alert.alert('Agregar foto', '', [
+      { text: 'Galería', onPress: async () => {
+        const asset = await pickImageFromSource('library');
+        if (asset) setNewPhotos(prev => [...prev, asset]);
+      }},
+      { text: 'Cámara', onPress: async () => {
+        const asset = await pickImageFromSource('camera');
+        if (asset) setNewPhotos(prev => [...prev, asset]);
+      }},
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
 
   const currentBrandLabel = selectedBrand?.name
     ?? raw.brand?.name
@@ -75,8 +119,18 @@ function EditProductModal({
       fd.append('model', model.trim());
       fd.append('price', String(numPrice));
       fd.append('stock', String(Math.max(0, parseInt(stockStr, 10) || 0)));
+      fd.append('condition', condition);
       if (description.trim()) fd.append('description', description.trim());
       if (selectedBrand) fd.append('brand', selectedBrand._id);
+
+      // New photos replace all existing images on the backend
+      newPhotos.forEach((photo, i) => {
+        fd.append('images', {
+          uri: photo.uri,
+          type: photo.mimeType ?? 'image/jpeg',
+          name: photo.fileName ?? `img_${i}.jpg`,
+        } as any);
+      });
 
       const updated = await productsService.update(product._id, fd);
       onSaved(updated);
@@ -181,6 +235,71 @@ function EditProductModal({
                   editable={!saving}
                 />
               </View>
+            </View>
+
+            {/* Condition */}
+            <View style={em.fieldGroup}>
+              <Text style={em.label}>Condición</Text>
+              <View style={em.conditionRow}>
+                {CONDITIONS.map(c => (
+                  <TouchableOpacity
+                    key={c}
+                    style={[em.conditionBtn, condition === c && em.conditionBtnActive]}
+                    onPress={() => setCondition(c)}
+                    disabled={saving}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[em.conditionText, condition === c && em.conditionTextActive]}>
+                      {CONDITION_LABELS[c]}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            {/* Photos */}
+            <View style={em.fieldGroup}>
+              <View style={em.photosHeader}>
+                <Text style={em.label}>Fotos</Text>
+                <Text style={em.photoCounter}>{totalPhotos}/3</Text>
+              </View>
+              <View style={em.photosRow}>
+                {keptImages.map((uri, i) => (
+                  <View key={uri} style={em.photoThumb}>
+                    <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    <TouchableOpacity
+                      style={em.photoRemoveBtn}
+                      onPress={() => setKeptImages(prev => prev.filter((_, idx) => idx !== i))}
+                      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                    >
+                      <Ionicons name="close-circle" size={20} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+                {newPhotos.map((photo, i) => (
+                  <View key={i} style={[em.photoThumb, em.photoThumbNew]}>
+                    <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    <TouchableOpacity
+                      style={em.photoRemoveBtn}
+                      onPress={() => setNewPhotos(prev => prev.filter((_, idx) => idx !== i))}
+                      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                    >
+                      <Ionicons name="close-circle" size={20} color="#fff" />
+                    </TouchableOpacity>
+                    <View style={em.newBadge}>
+                      <Text style={em.newBadgeText}>Nueva</Text>
+                    </View>
+                  </View>
+                ))}
+                {totalPhotos < 3 && !saving && (
+                  <TouchableOpacity style={em.photoAdd} onPress={pickNewPhoto} activeOpacity={0.75}>
+                    <Ionicons name="add" size={26} color={Colors.accent} />
+                  </TouchableOpacity>
+                )}
+              </View>
+              {newPhotos.length > 0 && (
+                <Text style={em.photoNote}>Las fotos nuevas reemplazarán las actuales al guardar</Text>
+              )}
             </View>
 
             <View style={em.fieldGroup}>
@@ -351,6 +470,46 @@ const em = StyleSheet.create({
   brandNameActive: { fontWeight: '700', color: Colors.primaryDark },
   noBrands: { padding: 32, alignItems: 'center' },
   noBrandsText: { fontSize: 14, color: Colors.textSecondary },
+
+  // Condition chips
+  conditionRow: { flexDirection: 'row', gap: 8 },
+  conditionBtn: {
+    flex: 1, paddingVertical: 10, borderRadius: 10,
+    borderWidth: 1.5, borderColor: Colors.border,
+    backgroundColor: Colors.background, alignItems: 'center',
+  },
+  conditionBtnActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
+  conditionText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  conditionTextActive: { color: Colors.primaryDark, fontWeight: '700' },
+
+  // Photos
+  photosHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  photoCounter: { fontSize: 12, fontWeight: '700', color: Colors.textSecondary },
+  photosRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  photoThumb: {
+    width: 80, height: 80, borderRadius: 10,
+    backgroundColor: Colors.background, overflow: 'hidden',
+    position: 'relative', borderWidth: 1, borderColor: Colors.border,
+  },
+  photoThumbNew: { borderColor: Colors.accent, borderWidth: 2 },
+  photoRemoveBtn: {
+    position: 'absolute', top: 2, right: 2,
+    backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 10,
+  },
+  newBadge: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    backgroundColor: Colors.accent, paddingVertical: 2, alignItems: 'center',
+  },
+  newBadgeText: { fontSize: 9, fontWeight: '800', color: Colors.primaryDark },
+  photoAdd: {
+    width: 80, height: 80, borderRadius: 10,
+    borderWidth: 2, borderColor: Colors.accent, borderStyle: 'dashed',
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#FFFBEB',
+  },
+  photoNote: {
+    fontSize: 11, color: Colors.textSecondary, fontStyle: 'italic', marginTop: 4,
+  },
 });
 
 // ─── Product list item ────────────────────────────────────────────────────────
@@ -371,20 +530,26 @@ function ProductItem({
 
   return (
     <View style={styles.item}>
-      <View style={styles.itemImgWrap}>
-        {item.images?.[0] ? (
-          <Image source={{ uri: item.images[0] }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-        ) : (
-          <Ionicons name="car-sport-outline" size={24} color={Colors.border} />
-        )}
-      </View>
-      <View style={styles.itemInfo}>
-        <Text style={styles.itemName} numberOfLines={2}>{displayName}</Text>
-        <Text style={styles.itemPrice}>{formatPrice(item.price)}</Text>
-        <Text style={styles.itemMeta}>
-          {stock} en stock{brandName ? ` · ${brandName}` : ''}
-        </Text>
-      </View>
+      <TouchableOpacity
+        style={styles.itemPressable}
+        onPress={() => router.push(`/product/${item._id}` as any)}
+        activeOpacity={0.75}
+      >
+        <View style={styles.itemImgWrap}>
+          {item.images?.[0] ? (
+            <Image source={{ uri: item.images[0] }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          ) : (
+            <Ionicons name="car-sport-outline" size={24} color={Colors.border} />
+          )}
+        </View>
+        <View style={styles.itemInfo}>
+          <Text style={styles.itemName} numberOfLines={2}>{displayName}</Text>
+          <Text style={styles.itemPrice}>{formatPrice(item.price)}</Text>
+          <Text style={styles.itemMeta}>
+            {stock} en stock{brandName ? ` · ${brandName}` : ''}
+          </Text>
+        </View>
+      </TouchableOpacity>
       <TouchableOpacity
         style={styles.actionBtn}
         onPress={() => onEdit(item)}
@@ -407,6 +572,8 @@ function ProductItem({
 
 export default function MyProductsScreen({ addRoute }: Props) {
   const insets = useSafeAreaInsets();
+  const { user } = useAuthStore();
+  const homeRoute = user?.role === 'admin' ? '/(admin)/home' : '/(seller)/home';
   const [products, setProducts] = useState<Product[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [total, setTotal] = useState(0);
@@ -481,6 +648,13 @@ export default function MyProductsScreen({ addRoute }: Props) {
       ) : null}
 
       <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.homeBtn}
+          onPress={() => router.navigate(homeRoute as any)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="home-outline" size={22} color={Colors.white} />
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>Mis Productos</Text>
         <TouchableOpacity
           style={styles.addBtn}
@@ -561,12 +735,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.headerBg,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 14,
   },
-  headerTitle: { color: Colors.white, fontSize: 17, fontWeight: '700' },
-  addBtn: { position: 'absolute', right: 16 },
+  homeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  addBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
 
   list: { paddingHorizontal: 16, paddingTop: 12 },
   separator: { height: 1, backgroundColor: Colors.divider, marginHorizontal: 0 },
@@ -592,7 +766,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    gap: 12,
+    gap: 10,
   },
   itemImgWrap: {
     width: 60,
@@ -605,6 +779,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  itemPressable: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 12 },
   itemInfo: { flex: 1 },
   itemName: { fontSize: 14, fontWeight: '600', color: Colors.textPrimary, lineHeight: 20 },
   itemPrice: { fontSize: 14, fontWeight: '800', color: Colors.accent, marginTop: 2 },

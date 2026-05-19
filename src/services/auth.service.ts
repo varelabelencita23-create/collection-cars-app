@@ -10,6 +10,7 @@ export interface RegisterPayload {
   name: string;
   email: string;
   password: string;
+  phone: string;
   role: 'buyer';
 }
 
@@ -18,10 +19,13 @@ export interface AuthResponse {
   token: string;
 }
 
+export interface GoogleAuthResponse extends AuthResponse {
+  requiresPhone?: boolean;
+}
+
 export const authService = {
   login: async (payload: LoginPayload): Promise<AuthResponse> => {
     const { data } = await api.post<AuthResponse>('/auth/login', payload);
-    console.log('[authService] /auth/login raw data:', JSON.stringify(data));
     return data;
   },
 
@@ -30,8 +34,8 @@ export const authService = {
     return data;
   },
 
-  googleAuth: async (idToken: string): Promise<AuthResponse> => {
-    const { data } = await api.post<AuthResponse>('/auth/google', { idToken });
+  googleAuth: async (idToken: string): Promise<GoogleAuthResponse> => {
+    const { data } = await api.post<GoogleAuthResponse>('/auth/google', { idToken });
     return data;
   },
 

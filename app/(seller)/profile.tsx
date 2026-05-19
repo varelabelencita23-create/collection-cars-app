@@ -10,17 +10,592 @@ import {
   Dimensions,
   KeyboardAvoidingView,
   Platform,
+  Modal,
+  TextInput,
+  ActivityIndicator,
+  Image,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../../src/constants/colors';
-import { useAuthStore } from '../../src/store/authStore';
+import { useAuthStore, UserStoreInfo, User } from '../../src/store/authStore';
+import { storesService, StoreInfo } from '../../src/services/stores.service';
 import { productsService } from '../../src/services/products.service';
+import { usersService } from '../../src/services/users.service';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 
 const { width } = Dimensions.get('window');
+
+// ─── Store edit modal ─────────────────────────────────────────────────────────
+
+function StoreEditModal({
+  initialData,
+  onClose,
+  onSaved,
+}: {
+  initialData?: UserStoreInfo | null;
+  onClose: () => void;
+  onSaved: (info: StoreInfo) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [storeName, setStoreName] = useState(initialData?.storeName ?? '');
+  const [whatsapp, setWhatsapp] = useState(initialData?.whatsappNumber ?? '');
+  const [instagram, setInstagram] = useState(initialData?.instagramUrl ?? '');
+  const [description, setDescription] = useState(initialData?.description ?? '');
+  const [banner, setBanner] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+
+  const f = (field: string) => [
+    sm.input,
+    focused === field && sm.inputFocused,
+  ];
+
+  const pickBanner = () => {
+    Alert.alert('Imagen de tienda', '', [
+      {
+        text: 'Galería', onPress: async () => {
+          const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (status !== 'granted') return;
+          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, aspect: [16, 9], allowsEditing: true });
+          if (!r.canceled && r.assets[0]) setBanner(r.assets[0]);
+        },
+      },
+      {
+        text: 'Cámara', onPress: async () => {
+          const { status } = await ImagePicker.requestCameraPermissionsAsync();
+          if (status !== 'granted') return;
+          const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [16, 9] });
+          if (!r.canceled && r.assets[0]) setBanner(r.assets[0]);
+        },
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
+
+  const handleSave = async () => {
+    if (!storeName.trim()) { setError('El nombre de la tienda es obligatorio.'); return; }
+    if (whatsapp.trim() && !/^\+?[\d\s\-()\\.]{7,20}$/.test(whatsapp.trim())) {
+      setError('Ingresá un número de WhatsApp válido (ej. +593 99 999 9999).');
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      const updated = await storesService.updateMyStore({
+        storeName: storeName.trim(),
+        description: description.trim(),
+        whatsappNumber: whatsapp.trim(),
+        instagramUrl: instagram.trim(),
+        bannerUri: banner?.uri,
+        bannerType: banner?.mimeType ?? undefined,
+        bannerName: banner?.fileName ?? 'banner.jpg',
+      });
+      onSaved(updated);
+      onClose();
+    } catch {
+      setError('No se pudo guardar. Intentá de nuevo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const bannerUri = banner ? banner.uri : initialData?.bannerImage ?? null;
+
+  return (
+    <Modal visible animationType="slide" statusBarTranslucent>
+      <View style={[sm.container, { paddingTop: insets.top }]}>
+        <View style={sm.header}>
+          <TouchableOpacity onPress={onClose} style={sm.closeBtn}>
+            <Ionicons name="close" size={22} color="#fff" />
+          </TouchableOpacity>
+          <Text style={sm.headerTitle}>Editar tienda</Text>
+          <View style={{ width: 34 }} />
+        </View>
+
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <ScrollView
+            contentContainerStyle={[sm.scroll, { paddingBottom: insets.bottom + 32 }]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {error ? (
+              <View style={sm.errorBox}>
+                <Ionicons name="alert-circle-outline" size={15} color={Colors.error} />
+                <Text style={sm.errorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            <TouchableOpacity style={sm.bannerPicker} onPress={pickBanner} activeOpacity={0.85}>
+              {bannerUri ? (
+                <Image source={{ uri: bannerUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              ) : (
+                <View style={sm.bannerEmpty}>
+                  <Ionicons name="image-outline" size={32} color={Colors.textLight} />
+                  <Text style={sm.bannerEmptyText}>Imagen de la tienda (opcional)</Text>
+                </View>
+              )}
+              <View style={sm.bannerBadge}>
+                <Ionicons name="camera" size={14} color="#fff" />
+                <Text style={sm.bannerBadgeText}>{bannerUri ? 'Cambiar' : 'Agregar'}</Text>
+              </View>
+            </TouchableOpacity>
+
+            <View style={sm.fieldGroup}>
+              <Text style={sm.label}>Nombre de la tienda *</Text>
+              <TextInput
+                style={f('storeName')}
+                value={storeName}
+                onChangeText={setStoreName}
+                placeholder="ej. Skyline Collectibles"
+                placeholderTextColor={Colors.textLight}
+                editable={!saving}
+                onFocus={() => setFocused('storeName')}
+                onBlur={() => setFocused(null)}
+              />
+            </View>
+
+            <View style={sm.fieldGroup}>
+              <Text style={sm.label}>WhatsApp</Text>
+              <View style={[sm.inputRow, focused === 'whatsapp' && sm.inputFocused]}>
+                <Ionicons name="logo-whatsapp" size={18} color={focused === 'whatsapp' ? Colors.whatsapp : Colors.textLight} />
+                <TextInput
+                  style={sm.inputRowText}
+                  value={whatsapp}
+                  onChangeText={setWhatsapp}
+                  placeholder="+593 99 999 9999"
+                  placeholderTextColor={Colors.textLight}
+                  keyboardType="phone-pad"
+                  editable={!saving}
+                  onFocus={() => setFocused('whatsapp')}
+                  onBlur={() => setFocused(null)}
+                />
+              </View>
+            </View>
+
+            <View style={sm.fieldGroup}>
+              <Text style={sm.label}>Instagram <Text style={sm.optional}>(opcional)</Text></Text>
+              <View style={[sm.inputRow, focused === 'instagram' && sm.inputFocused]}>
+                <Ionicons name="logo-instagram" size={18} color={focused === 'instagram' ? '#E1306C' : Colors.textLight} />
+                <TextInput
+                  style={sm.inputRowText}
+                  value={instagram}
+                  onChangeText={setInstagram}
+                  placeholder="https://instagram.com/tutienda"
+                  placeholderTextColor={Colors.textLight}
+                  autoCapitalize="none"
+                  editable={!saving}
+                  onFocus={() => setFocused('instagram')}
+                  onBlur={() => setFocused(null)}
+                />
+              </View>
+            </View>
+
+            <View style={sm.fieldGroup}>
+              <Text style={sm.label}>Descripción <Text style={sm.optional}>(opcional)</Text></Text>
+              <TextInput
+                style={[sm.input, sm.textArea, focused === 'desc' && sm.inputFocused]}
+                value={description}
+                onChangeText={setDescription}
+                placeholder="Contá sobre tu tienda y lo que vendés..."
+                placeholderTextColor={Colors.textLight}
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                editable={!saving}
+                onFocus={() => setFocused('desc')}
+                onBlur={() => setFocused(null)}
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[sm.saveBtn, saving && { opacity: 0.6 }]}
+              onPress={handleSave}
+              disabled={saving}
+              activeOpacity={0.85}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color={Colors.primaryDark} />
+              ) : (
+                <>
+                  <Ionicons name="save-outline" size={20} color={Colors.primaryDark} />
+                  <Text style={sm.saveBtnText}>Guardar cambios</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
+
+const sm = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: {
+    backgroundColor: Colors.headerBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 10,
+  },
+  closeBtn: { padding: 2 },
+  headerTitle: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  scroll: { padding: 16, gap: 16 },
+  errorBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#FFF0F0', borderRadius: 10, padding: 12,
+    borderLeftWidth: 3, borderLeftColor: Colors.error,
+  },
+  errorText: { flex: 1, fontSize: 13, color: Colors.error },
+  bannerPicker: {
+    height: 130, borderRadius: 14, backgroundColor: Colors.surface,
+    borderWidth: 1.5, borderColor: Colors.border, overflow: 'hidden',
+    alignItems: 'center', justifyContent: 'center', position: 'relative',
+  },
+  bannerEmpty: { alignItems: 'center', gap: 6 },
+  bannerEmptyText: { fontSize: 13, color: Colors.textLight },
+  bannerBadge: {
+    position: 'absolute', bottom: 8, right: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 5,
+  },
+  bannerBadgeText: { fontSize: 12, fontWeight: '700', color: '#fff' },
+  fieldGroup: { gap: 6 },
+  label: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  optional: { fontWeight: '400', color: Colors.textSecondary },
+  input: {
+    height: 50, backgroundColor: Colors.surface, borderRadius: 12,
+    borderWidth: 1.5, borderColor: Colors.border,
+    paddingHorizontal: 14, fontSize: 14, color: Colors.textPrimary,
+  },
+  inputFocused: { borderColor: Colors.accent, borderWidth: 2 },
+  inputRow: {
+    height: 50, backgroundColor: Colors.surface, borderRadius: 12,
+    borderWidth: 1.5, borderColor: Colors.border,
+    paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10,
+  },
+  inputRowText: { flex: 1, fontSize: 14, color: Colors.textPrimary, height: '100%' },
+  textArea: { height: 110, paddingTop: 12 },
+  saveBtn: {
+    height: 54, backgroundColor: Colors.accent, borderRadius: 14,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 10, marginTop: 8,
+    shadowColor: Colors.accent, shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3, shadowRadius: 10, elevation: 4,
+  },
+  saveBtnText: { color: Colors.primaryDark, fontSize: 15, fontWeight: '800' },
+});
+
+// ─── Profile edit modal ───────────────────────────────────────────────────────
+
+function ProfileEditModal({
+  initialName,
+  initialEmail,
+  initialWhatsapp,
+  initialAvatar,
+  onClose,
+  onSaved,
+}: {
+  initialName: string;
+  initialEmail: string;
+  initialWhatsapp: string;
+  initialAvatar?: string;
+  onClose: () => void;
+  onSaved: (updated: User) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [name, setName] = useState(initialName);
+  const [email, setEmail] = useState(initialEmail);
+  const [whatsapp, setWhatsapp] = useState(initialWhatsapp);
+  const [avatar, setAvatar] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [sourcePicker, setSourcePicker] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (status?.type !== 'success') return;
+    const t = setTimeout(() => onClose(), 1600);
+    return () => clearTimeout(t);
+  }, [status]);
+
+  const pickFromGallery = async () => {
+    setSourcePicker(false);
+    const { status: perm } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (perm !== 'granted') return;
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85 });
+    if (!r.canceled && r.assets[0]) setAvatar(r.assets[0]);
+  };
+
+  const pickFromCamera = async () => {
+    setSourcePicker(false);
+    const { status: perm } = await ImagePicker.requestCameraPermissionsAsync();
+    if (perm !== 'granted') return;
+    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85 });
+    if (!r.canceled && r.assets[0]) setAvatar(r.assets[0]);
+  };
+
+  const handleSave = async () => {
+    if (!name.trim()) { setStatus({ type: 'error', msg: 'El nombre no puede estar vacío.' }); return; }
+    if (!whatsapp.trim()) { setStatus({ type: 'error', msg: 'El número de WhatsApp no puede estar vacío.' }); return; }
+
+    setStatus(null);
+    setSaving(true);
+    try {
+      const updated = await usersService.updateMe({
+        name: name.trim(),
+        email: email.trim() || undefined,
+        whatsappNumber: whatsapp.trim(),
+        avatarUri: avatar?.uri,
+        avatarType: avatar?.mimeType ?? undefined,
+        avatarName: avatar?.fileName ?? 'avatar.jpg',
+      });
+      onSaved(updated);
+      setStatus({ type: 'success', msg: '¡Perfil actualizado correctamente!' });
+    } catch {
+      setStatus({ type: 'error', msg: 'No se pudo guardar. Intentá de nuevo.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const avatarUri = avatar?.uri ?? initialAvatar;
+
+  return (
+    <Modal visible animationType="slide" statusBarTranslucent>
+      <View style={[pm.container, { paddingTop: insets.top }]}>
+        <View style={pm.header}>
+          <TouchableOpacity onPress={onClose} style={pm.closeBtn}>
+            <Ionicons name="close" size={22} color="#fff" />
+          </TouchableOpacity>
+          <Text style={pm.headerTitle}>Editar perfil</Text>
+          <View style={{ width: 34 }} />
+        </View>
+
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <ScrollView
+            contentContainerStyle={[pm.scroll, { paddingBottom: insets.bottom + 32 }]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Status banner */}
+            {status ? (
+              <View style={[pm.banner, status.type === 'success' ? pm.bannerSuccess : pm.bannerError]}>
+                <Ionicons
+                  name={status.type === 'success' ? 'checkmark-circle' : 'alert-circle-outline'}
+                  size={16}
+                  color={status.type === 'success' ? Colors.success : Colors.error}
+                />
+                <Text style={[pm.bannerText, { color: status.type === 'success' ? Colors.success : Colors.error }]}>
+                  {status.msg}
+                </Text>
+              </View>
+            ) : null}
+
+            {/* Avatar picker */}
+            <TouchableOpacity style={pm.avatarWrapper} onPress={() => setSourcePicker(true)} activeOpacity={0.8}>
+              {avatarUri ? (
+                <Image source={{ uri: avatarUri }} style={pm.avatar} />
+              ) : (
+                <View style={pm.avatarFallback}>
+                  <Ionicons name="person" size={38} color={Colors.white} />
+                </View>
+              )}
+              <View style={pm.avatarBadge}>
+                <Ionicons name="camera" size={14} color={Colors.white} />
+              </View>
+            </TouchableOpacity>
+            <Text style={pm.avatarHint}>Tocá para cambiar la foto</Text>
+
+            {/* Nombre */}
+            <View style={pm.fieldGroup}>
+              <Text style={pm.label}>Nombre *</Text>
+              <TextInput
+                style={[pm.input, focused === 'name' && pm.inputFocused]}
+                value={name}
+                onChangeText={setName}
+                placeholder="Tu nombre completo"
+                placeholderTextColor={Colors.textLight}
+                autoCapitalize="words"
+                maxLength={60}
+                editable={!saving}
+                onFocus={() => setFocused('name')}
+                onBlur={() => setFocused(null)}
+              />
+            </View>
+
+            {/* Email */}
+            <View style={pm.fieldGroup}>
+              <Text style={pm.label}>Email</Text>
+              <TextInput
+                style={[pm.input, focused === 'email' && pm.inputFocused]}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="tu@email.com"
+                placeholderTextColor={Colors.textLight}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                maxLength={100}
+                editable={!saving}
+                onFocus={() => setFocused('email')}
+                onBlur={() => setFocused(null)}
+              />
+            </View>
+
+            {/* WhatsApp */}
+            <View style={pm.fieldGroup}>
+              <Text style={pm.label}>Número de WhatsApp *</Text>
+              <View style={[pm.inputRow, focused === 'whatsapp' && pm.inputFocused]}>
+                <Ionicons
+                  name="logo-whatsapp"
+                  size={18}
+                  color={focused === 'whatsapp' ? Colors.whatsapp : (whatsapp ? Colors.whatsapp : '#E53935')}
+                />
+                <TextInput
+                  style={pm.inputRowText}
+                  value={whatsapp}
+                  onChangeText={setWhatsapp}
+                  placeholder="Sin número registrado"
+                  placeholderTextColor="#E53935"
+                  keyboardType="phone-pad"
+                  maxLength={20}
+                  editable={!saving}
+                  onFocus={() => setFocused('whatsapp')}
+                  onBlur={() => setFocused(null)}
+                />
+              </View>
+            </View>
+
+            {/* Save */}
+            <TouchableOpacity
+              style={[pm.saveBtn, saving && { opacity: 0.6 }]}
+              onPress={handleSave}
+              disabled={saving}
+              activeOpacity={0.85}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color={Colors.primaryDark} />
+              ) : (
+                <>
+                  <Ionicons name="save-outline" size={20} color={Colors.primaryDark} />
+                  <Text style={pm.saveBtnText}>Guardar cambios</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
+
+        {/* Source picker overlay */}
+        {sourcePicker && (
+          <View style={pm.sourceOverlay}>
+            <View style={pm.sourceSheet}>
+              <Text style={pm.sourceTitle}>Foto de perfil</Text>
+              <TouchableOpacity style={pm.sourceAcceptBtn} onPress={pickFromGallery} activeOpacity={0.85}>
+                <Ionicons name="images-outline" size={20} color={Colors.primaryDark} />
+                <Text style={pm.sourceAcceptText}>Galería</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={pm.sourceAcceptBtn} onPress={pickFromCamera} activeOpacity={0.85}>
+                <Ionicons name="camera-outline" size={20} color={Colors.primaryDark} />
+                <Text style={pm.sourceAcceptText}>Cámara</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={pm.sourceCancelBtn} onPress={() => setSourcePicker(false)} activeOpacity={0.85}>
+                <Text style={pm.sourceCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </View>
+    </Modal>
+  );
+}
+
+const pm = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: {
+    backgroundColor: Colors.headerBg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 10,
+  },
+  closeBtn: { padding: 2 },
+  headerTitle: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  scroll: { padding: 16, gap: 16 },
+
+  banner: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderRadius: 10, padding: 12, borderLeftWidth: 3,
+  },
+  bannerSuccess: { backgroundColor: '#E8F5E9', borderLeftColor: Colors.success },
+  bannerError: { backgroundColor: '#FFF0F0', borderLeftColor: Colors.error },
+  bannerText: { flex: 1, fontSize: 13 },
+
+  avatarWrapper: { alignSelf: 'center', position: 'relative', marginVertical: 8 },
+  avatar: { width: 90, height: 90, borderRadius: 45, borderWidth: 3, borderColor: Colors.accent },
+  avatarFallback: {
+    width: 90, height: 90, borderRadius: 45,
+    backgroundColor: Colors.primaryMid, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 3, borderColor: Colors.accent,
+  },
+  avatarBadge: {
+    position: 'absolute', bottom: 0, right: 0,
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: Colors.accent, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: Colors.surface,
+  },
+  avatarHint: { fontSize: 12, color: Colors.textSecondary, textAlign: 'center', marginTop: -4 },
+
+  fieldGroup: { gap: 6 },
+  label: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  input: {
+    height: 50, backgroundColor: Colors.surface, borderRadius: 12,
+    borderWidth: 1.5, borderColor: Colors.border,
+    paddingHorizontal: 14, fontSize: 14, color: Colors.textPrimary,
+  },
+  inputFocused: { borderColor: Colors.accent, borderWidth: 2 },
+  inputRow: {
+    height: 50, backgroundColor: Colors.surface, borderRadius: 12,
+    borderWidth: 1.5, borderColor: Colors.border,
+    paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10,
+  },
+  inputRowText: { flex: 1, fontSize: 14, color: Colors.textPrimary, height: '100%' },
+
+  saveBtn: {
+    height: 54, backgroundColor: Colors.accent, borderRadius: 14,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 10, marginTop: 8,
+    shadowColor: Colors.accent, shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3, shadowRadius: 10, elevation: 4,
+  },
+  saveBtnText: { color: Colors.primaryDark, fontSize: 15, fontWeight: '800' },
+
+  sourceOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  sourceSheet: {
+    backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20,
+    padding: 20, paddingBottom: 36, gap: 12,
+  },
+  sourceTitle: { fontSize: 15, fontWeight: '700', color: Colors.primaryDark, textAlign: 'center', marginBottom: 4 },
+  sourceAcceptBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
+    backgroundColor: '#FDC010', borderRadius: 12, paddingVertical: 14,
+  },
+  sourceAcceptText: { fontSize: 15, fontWeight: '700', color: Colors.primaryDark },
+  sourceCancelBtn: {
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#CFD8DC', borderRadius: 12, paddingVertical: 14,
+  },
+  sourceCancelText: { fontSize: 15, color: Colors.primaryDark },
+});
+
+// ─── Profile row ──────────────────────────────────────────────────────────────
 
 interface RowProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -52,11 +627,23 @@ function ProfileRow({ icon, label, value, onPress, danger }: RowProps) {
   );
 }
 
+// ─── Main screen ──────────────────────────────────────────────────────────────
+
 export default function SellerProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, logout } = useAuthStore();
+  const { user, updateUser, logout } = useAuthStore();
   const [productCount, setProductCount] = useState<number | string>('…');
   const { count: favCount } = useContext(FavoritesContext);
+  const [storeEditVisible, setStoreEditVisible] = useState(false);
+  const [editVisible, setEditVisible] = useState(false);
+
+  const handleProfileSaved = (updated: User) => {
+    updateUser({
+      name: updated.name,
+      avatar: updated.avatar,
+      storeInfo: updated.storeInfo as UserStoreInfo | undefined,
+    });
+  };
 
   useEffect(() => {
     productsService
@@ -83,16 +670,49 @@ export default function SellerProfileScreen() {
     );
   };
 
+  const handleStoreSaved = (storeInfo: StoreInfo) => {
+    updateUser({ storeInfo: storeInfo as UserStoreInfo });
+  };
+
   const initials = user?.name
     ? user.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
     : 'V';
+
+  const storeInfo = user?.storeInfo;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
 
+      {storeEditVisible ? (
+        <StoreEditModal
+          initialData={storeInfo}
+          onClose={() => setStoreEditVisible(false)}
+          onSaved={handleStoreSaved}
+        />
+      ) : null}
+
+      {editVisible ? (
+        <ProfileEditModal
+          initialName={user?.name ?? ''}
+          initialEmail={user?.email ?? ''}
+          initialWhatsapp={user?.storeInfo?.whatsappNumber ?? ''}
+          initialAvatar={user?.avatar}
+          onClose={() => setEditVisible(false)}
+          onSaved={handleProfileSaved}
+        />
+      ) : null}
+
       <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.homeBtn}
+          onPress={() => router.navigate('/(seller)/home' as any)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="home-outline" size={22} color={Colors.white} />
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>Mi Perfil</Text>
+        <View style={styles.homeBtn} />
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
@@ -111,9 +731,13 @@ export default function SellerProfileScreen() {
         {/* Avatar */}
         <View style={styles.avatarSection}>
           <View style={styles.avatarRing}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initials}</Text>
-            </View>
+            {user?.avatar ? (
+              <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
+            ) : (
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{initials}</Text>
+              </View>
+            )}
           </View>
           <Text style={styles.userName}>{user?.name ?? 'Vendedor'}</Text>
           <Text style={styles.userEmail}>{user?.email ?? ''}</Text>
@@ -121,6 +745,9 @@ export default function SellerProfileScreen() {
             <Ionicons name="storefront-outline" size={12} color={Colors.accent} />
             <Text style={styles.roleText}>Vendedor</Text>
           </View>
+          {storeInfo?.storeName ? (
+            <Text style={styles.storeName}>{storeInfo.storeName}</Text>
+          ) : null}
         </View>
 
         {/* Stats strip */}
@@ -136,18 +763,38 @@ export default function SellerProfileScreen() {
           </View>
         </View>
 
-        {/* Info section */}
-        <Text style={styles.sectionTitle}>Información</Text>
+        {/* Mi tienda section */}
+        <Text style={styles.sectionTitle}>Mi Tienda</Text>
         <View style={styles.card}>
-          <ProfileRow icon="person-outline" label="Nombre" value={user?.name ?? '—'} />
-          <View style={styles.rowDivider} />
-          <ProfileRow icon="mail-outline" label="Email" value={user?.email ?? '—'} />
-          {user?.phone ? (
+          <ProfileRow
+            icon="storefront-outline"
+            label="Información de la tienda"
+            value={storeInfo?.storeName ?? 'Configurar tienda'}
+            onPress={() => setStoreEditVisible(true)}
+          />
+          {storeInfo?.whatsappNumber ? (
             <>
               <View style={styles.rowDivider} />
-              <ProfileRow icon="call-outline" label="Teléfono" value={user.phone} />
+              <ProfileRow
+                icon="logo-whatsapp"
+                label="WhatsApp"
+                value={storeInfo.whatsappNumber}
+              />
             </>
           ) : null}
+        </View>
+
+        {/* Info section */}
+        <Text style={styles.sectionTitle}>Información Personal</Text>
+        <View style={styles.card}>
+          <ProfileRow
+            icon="person-outline"
+            label="Nombre"
+            value={user?.name ?? '—'}
+            onPress={() => setEditVisible(true)}
+          />
+          <View style={styles.rowDivider} />
+          <ProfileRow icon="mail-outline" label="Email" value={user?.email ?? '—'} />
         </View>
 
         {/* Account section */}
@@ -191,11 +838,13 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: {
     backgroundColor: Colors.headerBg,
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 14,
   },
-  headerTitle: { color: Colors.white, fontSize: 17, fontWeight: '700' },
+  homeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   scroll: { padding: 16, gap: 12 },
 
   avatarSection: { alignItems: 'center', paddingVertical: 20, gap: 6 },
@@ -214,9 +863,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarImg: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+  },
   avatarText: { fontSize: 26, fontWeight: '800', color: Colors.white },
   userName: { fontSize: Math.min(width * 0.05, 20), fontWeight: '800', color: Colors.textPrimary },
   userEmail: { fontSize: 13, color: Colors.textSecondary },
+  storeName: { fontSize: 13, color: Colors.textSecondary, fontStyle: 'italic' },
   roleBadge: {
     flexDirection: 'row',
     alignItems: 'center',

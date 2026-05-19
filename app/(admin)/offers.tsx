@@ -1,4 +1,5 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   View,
   Text,
@@ -14,6 +15,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,13 +28,35 @@ import { storesService, Store } from '../../src/services/stores.service';
 const ACCENT = '#FDC010';
 const DARK = '#37474F';
 const BORDER = '#CFD8DC';
-const MAX_ACTIVE = 4;
+const MAX_OFFER_ADS = 4;
+const MAX_STORE_ADS = 10;
+
+const { width } = Dimensions.get('window');
+const CARD_GAP = 12;
+const STORE_CARD_W = (width - 32 - CARD_GAP) / 2;
 
 type OfferType = 'offer' | 'new_store';
 
 // ─── Image picker ─────────────────────────────────────────────────────────────
 
-async function pickImage(type: OfferType = 'offer'): Promise<string | null> {
+async function pickImage(
+  type: OfferType,
+  source: 'gallery' | 'camera',
+): Promise<{ uri: string; mimeType: string } | null> {
+  const aspect: [number, number] = type === 'offer' ? [16, 9] : [2, 3];
+
+  if (source === 'camera') {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso denegado', 'Se necesita acceso a la cámara.');
+      return null;
+    }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.85, allowsEditing: true, aspect });
+    if (result.canceled) return null;
+    const asset = result.assets[0];
+    return { uri: asset.uri, mimeType: asset.mimeType ?? 'image/jpeg' };
+  }
+
   const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (status !== 'granted') {
     Alert.alert('Permiso denegado', 'Se necesita acceso a la galería.');
@@ -42,10 +66,179 @@ async function pickImage(type: OfferType = 'offer'): Promise<string | null> {
     mediaTypes: ['images'],
     quality: 0.85,
     allowsEditing: true,
-    aspect: type === 'offer' ? [16, 5] : [2, 3],
+    aspect,
   });
-  return result.canceled ? null : result.assets[0].uri;
+  if (result.canceled) return null;
+  const asset = result.assets[0];
+  return { uri: asset.uri, mimeType: asset.mimeType ?? 'image/jpeg' };
 }
+
+// ─── Stories viewer (fullscreen swipeable store ads) ─────────────────────────
+
+function StoriesViewer({
+  items,
+  initialIndex,
+  onClose,
+}: {
+  items: Promotion[];
+  initialIndex: number;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const onViewRef = useRef(({ viewableItems }: any) => {
+    if (viewableItems[0]) setCurrentIndex(viewableItems[0].index ?? 0);
+  }).current;
+
+  return (
+    <Modal visible animationType="fade" statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        <TouchableOpacity
+          style={[sv.closeBtn, { top: insets.top + 12 }]}
+          onPress={onClose}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="close" size={26} color="#fff" />
+        </TouchableOpacity>
+        <View style={[sv.counterPill, { top: insets.top + 16 }]}>
+          <Text style={sv.counterText}>{currentIndex + 1} / {items.length}</Text>
+        </View>
+        <FlatList
+          data={items}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          initialScrollIndex={initialIndex}
+          keyExtractor={p => p._id}
+          getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+          onViewableItemsChanged={onViewRef}
+          viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
+          style={{ flex: 1 }}
+          renderItem={({ item }) => {
+            const storeName = item.linkedStoreId?.storeInfo?.storeName;
+            return (
+              <View style={{ width, flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                <Image
+                  source={{ uri: item.imageUrl }}
+                  style={{ width, height: width * 1.5 }}
+                  resizeMode="cover"
+                />
+                {storeName ? (
+                  <View style={sv.storeNamePill}>
+                    <Ionicons name="storefront-outline" size={13} color="#fff" />
+                    <Text style={sv.storeName}>{storeName}</Text>
+                  </View>
+                ) : null}
+              </View>
+            );
+          }}
+        />
+      </View>
+    </Modal>
+  );
+}
+
+const sv = StyleSheet.create({
+  closeBtn: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  counterPill: {
+    position: 'absolute',
+    left: 16,
+    zIndex: 10,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  counterText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  storeNamePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginTop: 16,
+  },
+  storeName: { color: '#fff', fontSize: 14, fontWeight: '700' },
+});
+
+// ─── Store ad card (vertical, 2-col grid) ─────────────────────────────────────
+
+function StoreAdCard({
+  item,
+  onDelete,
+  onPress,
+  acting,
+}: {
+  item: Promotion;
+  onDelete: () => void;
+  onPress: () => void;
+  acting: boolean;
+}) {
+  const storeName = item.linkedStoreId?.storeInfo?.storeName ?? 'Tienda';
+  return (
+    <View style={sc.card}>
+      <TouchableOpacity onPress={onPress} activeOpacity={0.88} style={sc.imgWrap}>
+        <Image source={{ uri: item.imageUrl }} style={sc.img} resizeMode="cover" />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[sc.deleteBtn, acting && { opacity: 0.5 }]}
+        onPress={onDelete}
+        disabled={acting}
+        hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+      >
+        <Ionicons name="close" size={13} color="#fff" />
+      </TouchableOpacity>
+      <View style={sc.footer}>
+        <Ionicons name="storefront-outline" size={11} color={DARK} />
+        <Text style={sc.storeName} numberOfLines={1}>{storeName}</Text>
+      </View>
+    </View>
+  );
+}
+
+const sc = StyleSheet.create({
+  card: { width: STORE_CARD_W, marginBottom: 16 },
+  imgWrap: {
+    width: STORE_CARD_W,
+    height: STORE_CARD_W * 1.5,
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  img: { width: '100%', height: '100%' },
+  deleteBtn: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 4,
+    paddingTop: 8,
+    paddingBottom: 2,
+  },
+  storeName: { fontSize: 12, fontWeight: '600', color: DARK, flex: 1 },
+});
 
 // ─── Store picker modal ───────────────────────────────────────────────────────
 
@@ -156,11 +349,12 @@ function CreateModal({
   onCreated: (p: Promotion) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [imageAsset, setImageAsset] = useState<{ uri: string; mimeType: string } | null>(null);
   const [linkedStore, setLinkedStore] = useState<Store | null>(null);
   const [sellers, setSellers] = useState<Store[]>([]);
   const [sellersLoading, setSellersLoading] = useState(type === 'new_store');
   const [pickerVisible, setPickerVisible] = useState(false);
+  const [showSourceModal, setShowSourceModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -174,18 +368,18 @@ function CreateModal({
   }, [type]);
 
   const handleSubmit = async () => {
-    if (!imageUri) { setError('La imagen es obligatoria.'); return; }
+    if (!imageAsset) { setError('La imagen es obligatoria.'); return; }
     if (type === 'new_store' && !linkedStore) { setError('Seleccioná una tienda.'); return; }
     setError(null);
     setSaving(true);
 
     const fd = new FormData();
     fd.append('type', type);
-    const ext = imageUri.split('.').pop()?.toLowerCase() ?? 'jpg';
+    const ext = imageAsset.mimeType.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg';
     fd.append('image', {
-      uri: imageUri,
+      uri: imageAsset.uri,
       name: `promo.${ext}`,
-      type: `image/${ext === 'png' ? 'png' : 'jpeg'}`,
+      type: imageAsset.mimeType,
     } as any);
     if (linkedStore) fd.append('linkedStoreId', linkedStore._id);
 
@@ -202,7 +396,8 @@ function CreateModal({
   };
 
   const typeLabel = type === 'offer' ? 'publicidad' : 'tienda destacada';
-  const atLimit = activeCount >= MAX_ACTIVE;
+  const limit = type === 'new_store' ? MAX_STORE_ADS : MAX_OFFER_ADS;
+  const atLimit = activeCount >= limit;
 
   return (
     <Modal visible animationType="slide" statusBarTranslucent>
@@ -237,7 +432,7 @@ function CreateModal({
               <View style={cm.warnBanner}>
                 <Ionicons name="warning-outline" size={15} color="#E65100" />
                 <Text style={cm.warnText}>
-                  Límite de {MAX_ACTIVE} activas. Esta publicidad se creará inactiva.
+                  Límite de {limit} activas. Esta publicidad se creará inactiva.
                 </Text>
               </View>
             ) : null}
@@ -252,17 +447,17 @@ function CreateModal({
             {/* Image picker */}
             <View style={cm.fieldGroup}>
               <Text style={cm.label}>
-                {type === 'offer' ? 'Imagen * (proporción 16:5)' : 'Imagen * (proporción 2:3)'}
+                {type === 'offer' ? 'Imagen * (proporción 16:9)' : 'Imagen * (proporción 2:3)'}
               </Text>
               <TouchableOpacity
                 style={[cm.imgPicker, type === 'new_store' && { aspectRatio: 2 / 3, height: undefined }]}
-                onPress={async () => { const uri = await pickImage(type); if (uri) setImageUri(uri); }}
+                onPress={() => setShowSourceModal(true)}
                 disabled={saving}
                 activeOpacity={0.8}
               >
-                {imageUri ? (
+                {imageAsset ? (
                   <>
-                    <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    <Image source={{ uri: imageAsset.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                     <View style={cm.imgOverlay}>
                       <Ionicons name="camera" size={22} color="#fff" />
                       <Text style={cm.imgOverlayText}>Cambiar imagen</Text>
@@ -280,8 +475,8 @@ function CreateModal({
               </TouchableOpacity>
               <Text style={cm.imgDimHint}>
                 {type === 'offer'
-                  ? '📐 Recomendado: 1200 × 450 px · Ratio 16:5 · JPG/PNG'
-                  : '📐 Recomendado: 600 × 900 px · Ratio 2:3 vertical · JPG/PNG'}
+                  ? '📐 Recomendado: 1200 × 675 px · Ratio 16:9 · JPG/PNG/WEBP · Máx 5 MB'
+                  : '📐 Recomendado: 600 × 900 px · Ratio 2:3 vertical · JPG/PNG/WEBP · Máx 5 MB'}
               </Text>
             </View>
 
@@ -343,6 +538,49 @@ function CreateModal({
             </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
+
+        {showSourceModal ? (
+          <TouchableOpacity
+            style={cm.sourceOverlay}
+            activeOpacity={1}
+            onPress={() => setShowSourceModal(false)}
+          >
+            <View style={cm.sourceSheet}>
+              <Text style={cm.sourceTitle}>Seleccionar imagen</Text>
+              <TouchableOpacity
+                style={cm.sourceAcceptBtn}
+                activeOpacity={0.8}
+                onPress={async () => {
+                  setShowSourceModal(false);
+                  const asset = await pickImage(type, 'gallery');
+                  if (asset) setImageAsset(asset);
+                }}
+              >
+                <Ionicons name="images-outline" size={20} color={DARK} />
+                <Text style={cm.sourceAcceptText}>Galería</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={cm.sourceAcceptBtn}
+                activeOpacity={0.8}
+                onPress={async () => {
+                  setShowSourceModal(false);
+                  const asset = await pickImage(type, 'camera');
+                  if (asset) setImageAsset(asset);
+                }}
+              >
+                <Ionicons name="camera-outline" size={20} color={DARK} />
+                <Text style={cm.sourceAcceptText}>Cámara</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={cm.sourceCancelBtn}
+                activeOpacity={0.8}
+                onPress={() => setShowSourceModal(false)}
+              >
+                <Text style={cm.sourceCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </Modal>
   );
@@ -413,6 +651,38 @@ const cm = StyleSheet.create({
     shadowOpacity: 0.3, shadowRadius: 10, elevation: 4,
   },
   submitText: { color: DARK, fontSize: 15, fontWeight: '800' },
+  sourceOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  sourceSheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    paddingBottom: 36,
+    gap: 12,
+  },
+  sourceTitle: { fontSize: 15, fontWeight: '700', color: DARK, textAlign: 'center', marginBottom: 4 },
+  sourceAcceptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: '#FDC010',
+    borderRadius: 12,
+    paddingVertical: 14,
+  },
+  sourceAcceptText: { fontSize: 15, fontWeight: '700', color: '#37474F' },
+  sourceCancelBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#CFD8DC',
+    borderRadius: 12,
+    paddingVertical: 14,
+  },
+  sourceCancelText: { fontSize: 15, color: '#37474F' },
 });
 
 // ─── Promotion card ───────────────────────────────────────────────────────────
@@ -545,22 +815,23 @@ const TABS: { key: OfferType; label: string; icon: keyof typeof Ionicons.glyphMa
 
 export default function AdminOffersScreen() {
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<OfferType>('offer');
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState(false);
   const [formVisible, setFormVisible] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerInitialIndex, setViewerInitialIndex] = useState(0);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
-    setLoadError(false);
     try {
-      const promos = await offersService.getAll();
+      const promos = await offersService.getAllAdmin();
       setPromotions(promos);
     } catch {
-      setLoadError(true);
+      setPromotions([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -570,13 +841,17 @@ export default function AdminOffersScreen() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const filtered = promotions.filter(p => p.type === tab);
-  const activeCount = filtered.filter(p => p.isActive).length;
+  const offerActiveCount = promotions.filter(p => p.type === 'offer' && p.isActive).length;
+  const storeCount = promotions.filter(p => p.type === 'new_store').length;
+  const activeLimit = tab === 'new_store' ? MAX_STORE_ADS : MAX_OFFER_ADS;
+  const currentCount = tab === 'new_store' ? storeCount : offerActiveCount;
+  const canAdd = currentCount < activeLimit;
 
   const handleToggle = (item: Promotion) => {
-    if (!item.isActive && activeCount >= MAX_ACTIVE) {
+    if (!item.isActive && currentCount >= activeLimit) {
       Alert.alert(
         'Límite alcanzado',
-        `Solo podés tener ${MAX_ACTIVE} publicidades activas en esta sección. Desactivá una primero.`,
+        `Solo podés tener ${activeLimit} publicidades activas en esta sección. Desactivá una primero.`,
       );
       return;
     }
@@ -628,6 +903,31 @@ export default function AdminOffersScreen() {
     );
   };
 
+  const handleDeleteStoreAd = (item: Promotion) => {
+    Alert.alert(
+      'Eliminar publicidad de tienda',
+      '¿Eliminar esta publicidad? Se liberará un lugar.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            setActingId(item._id);
+            try {
+              await offersService.removeStoreAd(item._id);
+              setPromotions(prev => prev.filter(p => p._id !== item._id));
+            } catch {
+              Alert.alert('Error', 'No se pudo eliminar la publicidad.');
+            } finally {
+              setActingId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   return (
     <View style={[s.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={DARK} barStyle="light-content" />
@@ -635,9 +935,20 @@ export default function AdminOffersScreen() {
       {formVisible ? (
         <CreateModal
           type={tab}
-          activeCount={activeCount}
+          activeCount={currentCount}
           onClose={() => setFormVisible(false)}
-          onCreated={p => setPromotions(prev => [p, ...prev])}
+          onCreated={p => {
+            setPromotions(prev => [p, ...prev]);
+            queryClient.invalidateQueries({ queryKey: ['promotions'] });
+          }}
+        />
+      ) : null}
+
+      {viewerVisible ? (
+        <StoriesViewer
+          items={filtered}
+          initialIndex={viewerInitialIndex}
+          onClose={() => setViewerVisible(false)}
         />
       ) : null}
 
@@ -652,12 +963,12 @@ export default function AdminOffersScreen() {
         </TouchableOpacity>
         <Text style={s.headerTitle}>Gestionar publicidades</Text>
         <TouchableOpacity
-          style={[s.addBtn, filtered.length >= MAX_ACTIVE && { opacity: 0.35 }]}
-          onPress={() => { if (filtered.length < MAX_ACTIVE) setFormVisible(true); }}
-          disabled={filtered.length >= MAX_ACTIVE}
+          style={[s.addBtn, !canAdd && { opacity: 0.35 }]}
+          onPress={() => { if (canAdd) setFormVisible(true); }}
+          disabled={!canAdd}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Ionicons name="add" size={28} color={filtered.length >= MAX_ACTIVE ? '#90A4AE' : ACCENT} />
+          <Ionicons name="add" size={28} color={canAdd ? ACCENT : '#90A4AE'} />
         </TouchableOpacity>
       </View>
 
@@ -678,12 +989,12 @@ export default function AdminOffersScreen() {
       {/* Counter */}
       <View style={s.counterRow}>
         <Text style={s.counterText}>
-          <Text style={[s.counterNum, filtered.length >= MAX_ACTIVE && s.counterFull]}>
-            {filtered.length}
+          <Text style={[s.counterNum, !canAdd && s.counterFull]}>
+            {currentCount}
           </Text>
-          {' / '}{MAX_ACTIVE} imágenes
+          {' / '}{activeLimit}{tab === 'new_store' ? ' tiendas' : ' activas'}
         </Text>
-        {filtered.length >= MAX_ACTIVE ? (
+        {!canAdd ? (
           <View style={s.limitChip}>
             <Ionicons name="lock-closed-outline" size={11} color="#791F1F" />
             <Text style={s.limitChipText}>Límite alcanzado</Text>
@@ -695,9 +1006,15 @@ export default function AdminOffersScreen() {
         <LoadingSpinner fullscreen />
       ) : (
         <FlatList
+          key={tab}
           data={filtered}
           keyExtractor={p => p._id}
-          contentContainerStyle={[s.list, { paddingBottom: insets.bottom + 80 }]}
+          numColumns={tab === 'new_store' ? 2 : 1}
+          columnWrapperStyle={tab === 'new_store' ? { gap: CARD_GAP, paddingHorizontal: 16 } : undefined}
+          contentContainerStyle={[
+            tab === 'new_store' ? s.storeList : s.list,
+            { paddingBottom: insets.bottom + 80 },
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -707,31 +1024,40 @@ export default function AdminOffersScreen() {
               colors={[ACCENT]}
             />
           }
-          renderItem={({ item }) => (
-            <PromoCard
-              item={item}
-              activeCount={activeCount}
-              onToggle={handleToggle}
-              onDelete={handleDelete}
-              acting={actingId === item._id}
-            />
-          )}
-          ListEmptyComponent={
-            loadError ? (
-              <View style={s.empty}>
-                <Ionicons name="cloud-offline-outline" size={64} color="rgba(55,71,79,0.15)" />
-                <Text style={s.emptyTitle}>Error de conexión</Text>
-                <Text style={s.emptySubtitle}>
-                  No se pudieron cargar las publicidades.{'\n'}Deslizá hacia abajo para reintentar.
-                </Text>
-              </View>
+          renderItem={({ item, index }) =>
+            tab === 'new_store' ? (
+              <StoreAdCard
+                item={item}
+                onDelete={() => handleDeleteStoreAd(item)}
+                onPress={() => { setViewerInitialIndex(index); setViewerVisible(true); }}
+                acting={actingId === item._id}
+              />
             ) : (
-              <View style={s.empty}>
-                <Ionicons name="images-outline" size={64} color="rgba(55,71,79,0.15)" />
-                <Text style={s.emptyTitle}>Sin publicidades</Text>
-                <Text style={s.emptySubtitle}>Tocá el + para agregar la primera.</Text>
-              </View>
+              <PromoCard
+                item={item}
+                activeCount={currentCount}
+                onToggle={handleToggle}
+                onDelete={handleDelete}
+                acting={actingId === item._id}
+              />
             )
+          }
+          ListEmptyComponent={
+            <View style={s.empty}>
+              <Ionicons
+                name={tab === 'new_store' ? 'storefront-outline' : 'images-outline'}
+                size={64}
+                color="rgba(55,71,79,0.15)"
+              />
+              <Text style={s.emptyTitle}>
+                {tab === 'new_store' ? 'No se encontraron tiendas destacadas' : 'No se encontró publicidad'}
+              </Text>
+              <Text style={s.emptySubtitle}>
+                {tab === 'new_store'
+                  ? 'No se encontraron tiendas destacadas. Pulse añadir para agregar una.'
+                  : 'No se encontró publicidad. Pulse añadir para agregar una.'}
+              </Text>
+            </View>
           }
         />
       )}
@@ -803,6 +1129,7 @@ const s = StyleSheet.create({
   limitChipText: { fontSize: 11, fontWeight: '700', color: '#791F1F' },
 
   list: { padding: 16, gap: 14 },
+  storeList: { paddingTop: 16 },
 
   empty: { alignItems: 'center', paddingVertical: 64, gap: 12, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 17, fontWeight: '700', color: DARK },

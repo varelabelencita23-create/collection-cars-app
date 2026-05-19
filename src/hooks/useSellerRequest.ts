@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { ImagePickerAsset } from 'expo-image-picker';
 import api from '../services/api';
+import { useAuthStore } from '../store/authStore';
 
 export interface SellerRequestFormData {
   businessName: string;
@@ -45,9 +46,9 @@ export function useSellerRequest() {
       fd.append('contactName', data.contactName);
       fd.append('contactEmail', data.contactEmail);
       fd.append('contactPhone', data.contactPhone);
-      if (data.instagram?.trim()) fd.append('instagram', data.instagram.trim());
-      if (data.facebook?.trim()) fd.append('facebook', data.facebook.trim());
-      if (data.tiktok?.trim()) fd.append('tiktok', data.tiktok.trim());
+      if (data.instagram?.trim()) fd.append('instagramUrl', data.instagram.trim());
+      if (data.facebook?.trim()) fd.append('facebookUrl', data.facebook.trim());
+      if (data.tiktok?.trim()) fd.append('tiktokUrl', data.tiktok.trim());
 
       fd.append('idDocument', toFile(data.cedulaPhoto, 'cedula') as any);
       fd.append('productPhoto1', toFile(data.productPhoto1, 'product1') as any);
@@ -62,6 +63,7 @@ export function useSellerRequest() {
       });
 
       setSuccess(true);
+      useAuthStore.getState().updateUser({ sellerStatus: 'pending' });
       setTimeout(() => router.back(), 2200);
     } catch (err: unknown) {
       const e = err as any;

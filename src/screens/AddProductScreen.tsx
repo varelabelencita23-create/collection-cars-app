@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   View,
   Text,
@@ -24,6 +25,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../constants/colors';
 import { productsService } from '../services/products.service';
 import { brandsService, Brand } from '../services/brands.service';
+import { useAuthStore } from '../store/authStore';
 
 const CONDITIONS = ['nuevo', 'sin_uso', 'usado'] as const;
 const CONDITION_LABELS: Record<string, string> = {
@@ -54,7 +56,7 @@ async function pickFromCamera(): Promise<ImagePicker.ImagePickerAsset | null> {
     Alert.alert('Permiso denegado', 'Se necesita acceso a la cámara.');
     return null;
   }
-  const result = await ImagePicker.launchCameraAsync({ quality: 0.85 });
+  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85 });
   return result.canceled ? null : result.assets[0];
 }
 
@@ -66,6 +68,9 @@ interface Props {
 
 export default function AddProductScreen({ hideCondition = false }: Props) {
   const insets = useSafeAreaInsets();
+  const { user } = useAuthStore();
+  const queryClient = useQueryClient();
+  const homeRoute = user?.role === 'admin' ? '/(admin)/home' : '/(seller)/home';
   const submitScale = useRef(new Animated.Value(1)).current;
   const [focused, setFocused] = useState<string | null>(null);
 
@@ -142,6 +147,19 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
     return null;
   };
 
+  const resetForm = () => {
+    setName('');
+    setModel('');
+    setDescription('');
+    setPrice('');
+    setStock('1');
+    setCondition('nuevo');
+    setSelectedBrand(null);
+    setPhotos([]);
+    setError(null);
+    setFocused(null);
+  };
+
   const handleSubmit = async () => {
     const validationError = validate();
     if (validationError) { setError(validationError); return; }
@@ -155,6 +173,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
       fd.append('brand', selectedBrand!._id);
       fd.append('description', description.trim());
       fd.append('stock', String(Math.max(1, parseInt(stock, 10) || 1)));
+      fd.append('condition', condition);
       photos.forEach((asset, i) => {
         const ext = asset.uri.split('.').pop()?.toLowerCase() ?? 'jpg';
         fd.append('images', {
@@ -167,6 +186,8 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
       console.log('[AddProduct] payload fields → title:', name.trim(), '| model:', model.trim(), '| price:', parseFloat(price), '| brand:', selectedBrand!._id);
 
       await productsService.create(fd);
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      resetForm();
       Alert.alert(
         '¡Producto publicado!',
         'Tu producto ya está disponible en el catálogo.',
@@ -188,8 +209,12 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
 
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={22} color={Colors.white} />
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => router.navigate(homeRoute as any)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Publicar Producto</Text>
         <View style={{ width: 38 }} />

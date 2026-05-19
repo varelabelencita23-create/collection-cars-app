@@ -2,8 +2,6 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FavoritesContext } from '../../src/context/FavoritesContext';
-import { useFavorites } from '../../src/hooks/useFavorites';
 
 const SELLER_BG = '#37474F';
 const SELLER_ACCENT = '#FDC010';
@@ -29,11 +27,9 @@ function TabIcon({
 
 export default function SellerLayout() {
   const insets = useSafeAreaInsets();
-  const favHook = useFavorites();
 
   return (
-    <FavoritesContext.Provider value={favHook}>
-      <Tabs
+    <Tabs
         screenOptions={{
           headerShown: false,
           tabBarStyle: {
@@ -103,6 +99,5 @@ export default function SellerLayout() {
           }}
         />
       </Tabs>
-    </FavoritesContext.Provider>
   );
 }

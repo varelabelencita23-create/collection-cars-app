@@ -7,6 +7,7 @@ import {
   Animated,
   Dimensions,
   StatusBar,
+  ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -15,9 +16,9 @@ import { useAuthStore } from '../src/store/authStore';
 import { authService } from '../src/services/auth.service';
 import { Colors } from '../src/constants/colors';
 
-const { width } = Dimensions.get('window');
-const ICON_SIZE = Math.min(width * 0.28, 110);
-const BORDER = ICON_SIZE * 0.07;
+const { width, height } = Dimensions.get('window');
+const ICON_SIZE = Math.min(width * 0.46, 180);
+const BORDER = ICON_SIZE * 0.055;
 
 function redirectByRole(role: string) {
   if (role === 'seller') router.replace('/(seller)/home');
@@ -48,11 +49,9 @@ export default function SplashAnimationScreen() {
 
     let cancelled = false;
 
-    // Run animation minimum (2.5s) AND auth check in parallel
     const animDone = new Promise<void>(r => setTimeout(r, 2500));
 
     const checkAuth = async (): Promise<string | null> => {
-      // Brief pause for Zustand AsyncStorage hydration
       await new Promise(r => setTimeout(r, 120));
       const { token } = useAuthStore.getState();
       if (!token) return null;
@@ -77,46 +76,71 @@ export default function SplashAnimationScreen() {
 
   return (
     <View style={styles.container}>
-      <StatusBar hidden />
+      <StatusBar barStyle="light-content" backgroundColor="#0D0D0D" />
 
+      {/* Background: vertical dark-to-primaryDark gradient */}
+      <LinearGradient
+        colors={['#0D0D0D', '#37474F']}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* Subtle radial glow behind the logo */}
+      <View style={styles.glowOuter} pointerEvents="none">
+        <View style={styles.glowInner} />
+      </View>
+
+      {/* Animated logo + brand block */}
       <Animated.View
         style={[
           styles.content,
           { opacity: fadeAnim, transform: [{ scale: scaleAnim }] },
         ]}
       >
-        {/* Icon with rainbow gradient border */}
-        <LinearGradient
-          colors={Colors.iconGradient}
-          start={{ x: 0, y: 1 }}
-          end={{ x: 1, y: 0 }}
-          style={[
-            styles.iconGradient,
-            {
-              width: ICON_SIZE,
-              height: ICON_SIZE,
-              borderRadius: ICON_SIZE * 0.22,
-              padding: BORDER,
-            },
-          ]}
-        >
-          <View
+        {/* Icon with gradient border + golden shadow */}
+        <View style={styles.iconShadow}>
+          <LinearGradient
+            colors={Colors.iconGradient}
+            start={{ x: 0, y: 1 }}
+            end={{ x: 1, y: 0 }}
             style={[
-              styles.iconInner,
-              { borderRadius: (ICON_SIZE - BORDER * 2) * 0.22 },
+              styles.iconGradient,
+              {
+                width: ICON_SIZE,
+                height: ICON_SIZE,
+                borderRadius: ICON_SIZE * 0.22,
+                padding: BORDER,
+              },
             ]}
           >
-            <Image
-              source={require('../assets/icon.png')}
-              style={styles.iconImage}
-              resizeMode="contain"
-            />
-          </View>
-        </LinearGradient>
+            <View
+              style={[
+                styles.iconInner,
+                { borderRadius: (ICON_SIZE - BORDER * 2) * 0.22 },
+              ]}
+            >
+              <Image
+                source={require('../assets/Icono_Collection_cars.png')}
+                style={styles.iconImage}
+                resizeMode="contain"
+              />
+            </View>
+          </LinearGradient>
+        </View>
 
         <Text style={styles.title}>Cars Collections</Text>
-        <Text style={styles.tagline}>Tu marketplace de coleccionables</Text>
+
+        <View style={styles.decorLine} />
+
+        <Text style={styles.tagline}>Tu colección, tu pasión</Text>
       </Animated.View>
+
+      {/* Bottom loading indicator */}
+      <View style={styles.loaderArea}>
+        <ActivityIndicator size="small" color="#FDC010" />
+        <Text style={styles.loadingText}>Cargando...</Text>
+      </View>
     </View>
   );
 }
@@ -126,11 +150,39 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.splashBg,
+    backgroundColor: '#0D0D0D',
   },
+
+  // Glow: two concentric circles simulate a soft radial bloom
+  glowOuter: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  glowInner: {
+    width: 300,
+    height: 300,
+    borderRadius: 150,
+    backgroundColor: 'rgba(253, 192, 16, 0.08)',
+    marginTop: -(height * 0.06), // align with logo center
+  },
+
   content: {
     alignItems: 'center',
-    gap: 20,
+  },
+
+  // Wrapper provides the golden drop-shadow on Android + iOS
+  iconShadow: {
+    shadowColor: '#FDC010',
+    shadowOpacity: 0.45,
+    shadowRadius: 30,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 20,
+    marginBottom: 24,
   },
   iconGradient: {
     alignItems: 'center',
@@ -139,7 +191,7 @@ const styles = StyleSheet.create({
   iconInner: {
     flex: 1,
     width: '100%',
-    backgroundColor: Colors.splashBg,
+    backgroundColor: '#1C2830',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -148,19 +200,39 @@ const styles = StyleSheet.create({
     width: '90%',
     height: '90%',
   },
+
   title: {
-    fontSize: Math.min(width * 0.075, 32),
+    fontSize: 28,
     fontWeight: '800',
-    color: Colors.white,
-    letterSpacing: 0.5,
-    textShadowColor: 'rgba(0,0,0,0.5)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 8,
+    color: '#FFFFFF',
+    letterSpacing: 2,
+  },
+  decorLine: {
+    width: 60,
+    height: 2,
+    backgroundColor: '#FDC010',
+    borderRadius: 2,
+    marginTop: 12,
   },
   tagline: {
-    fontSize: Math.min(width * 0.035, 14),
+    fontSize: 13,
     color: 'rgba(255,255,255,0.55)',
-    letterSpacing: 0.4,
-    marginTop: -8,
+    letterSpacing: 1,
+    marginTop: 8,
+  },
+
+  loaderArea: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingBottom: Math.max(height * 0.07, 40),
+    alignItems: 'center',
+    gap: 8,
+  },
+  loadingText: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.40)',
+    letterSpacing: 0.5,
   },
 });

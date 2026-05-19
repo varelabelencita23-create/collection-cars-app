@@ -1,4 +1,5 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   View,
   Text,
@@ -32,18 +33,17 @@ interface SellerRequest {
   _id: string;
   businessName: string;
   contactName: string;
-  email: string;
-  phone: string;
+  contactEmail: string;
+  contactPhone?: string;
   description: string;
-  experience: string;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
   idDocumentUrl?: string;
-  productPhoto1?: string;
-  productPhoto2?: string;
+  productImages?: string[];
   instagramUrl?: string;
   facebookUrl?: string;
   tiktokUrl?: string;
+  user?: { _id: string; name: string; email: string; avatar?: string; sellerStatus?: string; isActive?: boolean };
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -136,20 +136,40 @@ function DetailModal({
   onClose,
   onApproved,
   onRejected,
+  onVendorStateChanged,
 }: {
   item: SellerRequest;
   onClose: () => void;
   onApproved: (id: string) => void;
   onRejected: (id: string) => void;
+  onVendorStateChanged: (id: string, sellerStatus: string, isActive: boolean) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const cfg = STATUS_CONFIG[item.status] ?? STATUS_CONFIG.pending;
   const [zoomUri, setZoomUri] = useState<string | null>(null);
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [acting, setActing] = useState(false);
+  const [vendorStatus, setVendorStatus] = useState({
+    sellerStatus: item.user?.sellerStatus ?? 'approved',
+    isActive: item.user?.isActive !== false,
+  });
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const productPhotos = [item.productPhoto1, item.productPhoto2].filter(Boolean) as string[];
+  useEffect(() => {
+    if (!successMsg) return;
+    const t = setTimeout(() => setSuccessMsg(null), 2500);
+    return () => clearTimeout(t);
+  }, [successMsg]);
+
+  const vendorChipCfg = !vendorStatus.isActive
+    ? { label: 'Eliminado', bg: '#FFEBEE', text: REJECT_COLOR, icon: 'close-circle-outline' as const }
+    : vendorStatus.sellerStatus === 'paused'
+    ? { label: 'Pausado', bg: '#FFF8E1', text: '#E67E22', icon: 'pause-circle-outline' as const }
+    : { label: 'Activo', bg: '#E1F5EE', text: APPROVE_COLOR, icon: 'checkmark-circle-outline' as const };
+
+  const productPhotos = item.productImages ?? [];
 
   const handleApprove = () => {
     Alert.alert(
@@ -163,6 +183,7 @@ function DetailModal({
             setActing(true);
             try {
               await sellerService.approveRequest(item._id);
+              queryClient.invalidateQueries({ queryKey: ['sellerRequests'] });
               onApproved(item._id);
               onClose();
             } catch {
@@ -180,6 +201,7 @@ function DetailModal({
     setActing(true);
     try {
       await sellerService.rejectRequest(item._id, rejectReason.trim() || undefined);
+      queryClient.invalidateQueries({ queryKey: ['sellerRequests'] });
       onRejected(item._id);
       onClose();
     } catch {
@@ -187,6 +209,67 @@ function DetailModal({
     } finally {
       setActing(false);
     }
+  };
+
+  const handlePauseSeller = async () => {
+    setActing(true);
+    try {
+      await sellerService.pauseSeller(item._id);
+      const next = { sellerStatus: 'paused', isActive: true };
+      setVendorStatus(next);
+      onVendorStateChanged(item._id, next.sellerStatus, next.isActive);
+      setSuccessMsg('Vendedor pausado. Sus productos están ocultos.');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message ?? 'No se pudo pausar al vendedor.';
+      Alert.alert('Error', msg);
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const handleReactivateSeller = async () => {
+    setActing(true);
+    try {
+      await sellerService.reactivateSeller(item._id);
+      const next = { sellerStatus: 'approved', isActive: true };
+      setVendorStatus(next);
+      onVendorStateChanged(item._id, next.sellerStatus, next.isActive);
+      setSuccessMsg('Vendedor reactivado. Sus productos son visibles.');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message ?? 'No se pudo reactivar al vendedor.';
+      Alert.alert('Error', msg);
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const handleDeleteSeller = () => {
+    Alert.alert(
+      'Eliminar vendedor',
+      `¿Eliminar permanentemente a "${item.businessName}" y todos sus productos? Esta acción no se puede deshacer.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            setActing(true);
+            try {
+              await sellerService.deleteSeller(item._id);
+              const next = { sellerStatus: 'approved', isActive: false };
+              setVendorStatus(next);
+              onVendorStateChanged(item._id, next.sellerStatus, next.isActive);
+              setSuccessMsg('Vendedor y productos eliminados.');
+            } catch (err: any) {
+              const msg = err?.response?.data?.message ?? 'No se pudo eliminar al vendedor.';
+              Alert.alert('Error', msg);
+            } finally {
+              setActing(false);
+            }
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -263,7 +346,7 @@ function DetailModal({
                 <Text style={det.sectionTitle}>Redes sociales</Text>
                 {item.instagramUrl ? (
                   <View style={det.socialRow}>
-                    <Ionicons name="logo-instagram" size={20} color="#C13584" />
+                    <Ionicons name="logo-instagram" size={20} color="#E1306C" />
                     <Text style={det.socialText} numberOfLines={1}>{item.instagramUrl}</Text>
                   </View>
                 ) : null}
@@ -275,7 +358,9 @@ function DetailModal({
                 ) : null}
                 {item.tiktokUrl ? (
                   <View style={det.socialRow}>
-                    <Ionicons name="logo-tiktok" size={20} color="#010101" />
+                    <View style={det.tiktokBadge}>
+                      <Ionicons name="logo-tiktok" size={13} color="#000000" />
+                    </View>
                     <Text style={det.socialText} numberOfLines={1}>{item.tiktokUrl}</Text>
                   </View>
                 ) : null}
@@ -290,12 +375,12 @@ function DetailModal({
               </View>
               <View style={det.infoRow}>
                 <Ionicons name="mail-outline" size={16} color={Colors.textSecondary} />
-                <Text style={det.infoText}>{item.email}</Text>
+                <Text style={det.infoText}>{item.contactEmail}</Text>
               </View>
-              {item.phone ? (
+              {item.contactPhone ? (
                 <View style={det.infoRow}>
                   <Ionicons name="call-outline" size={16} color={Colors.textSecondary} />
-                  <Text style={det.infoText}>{item.phone}</Text>
+                  <Text style={det.infoText}>{item.contactPhone}</Text>
                 </View>
               ) : null}
               <View style={det.infoRow}>
@@ -313,10 +398,57 @@ function DetailModal({
               </View>
             ) : null}
 
-            {item.experience ? (
+            {item.status === 'approved' ? (
               <View style={det.section}>
-                <Text style={det.sectionTitle}>Experiencia</Text>
-                <Text style={det.bodyText}>{item.experience}</Text>
+                <Text style={det.sectionTitle}>Gestión del vendedor</Text>
+                <View style={det.vendorChipRow}>
+                  <View style={[det.vendorChip, { backgroundColor: vendorChipCfg.bg }]}>
+                    <Ionicons name={vendorChipCfg.icon} size={13} color={vendorChipCfg.text} />
+                    <Text style={[det.vendorChipLabel, { color: vendorChipCfg.text }]}>
+                      {vendorChipCfg.label}
+                    </Text>
+                  </View>
+                </View>
+                {successMsg ? (
+                  <View style={det.successBanner}>
+                    <Ionicons name="checkmark-circle" size={15} color={APPROVE_COLOR} />
+                    <Text style={det.successText}>{successMsg}</Text>
+                  </View>
+                ) : null}
+                {vendorStatus.isActive ? (
+                  <View style={det.vendorActions}>
+                    {vendorStatus.sellerStatus !== 'paused' ? (
+                      <TouchableOpacity
+                        style={[det.vendorPauseBtn, acting && { opacity: 0.6 }]}
+                        onPress={handlePauseSeller}
+                        disabled={acting}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="pause-circle-outline" size={16} color="#E67E22" />
+                        <Text style={det.vendorPauseBtnText}>Pausar</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <TouchableOpacity
+                        style={[det.vendorReactivateBtn, acting && { opacity: 0.6 }]}
+                        onPress={handleReactivateSeller}
+                        disabled={acting}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="play-circle-outline" size={16} color={APPROVE_COLOR} />
+                        <Text style={det.vendorReactivateBtnText}>Reactivar</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={[det.vendorDeleteBtn, acting && { opacity: 0.6 }]}
+                      onPress={handleDeleteSeller}
+                      disabled={acting}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="trash-outline" size={16} color={REJECT_COLOR} />
+                      <Text style={det.vendorDeleteBtnText}>Eliminar</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
               </View>
             ) : null}
 
@@ -442,6 +574,72 @@ const det = StyleSheet.create({
   photoLabel: { fontSize: 11, color: Colors.textSecondary, textAlign: 'center' },
   socialRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   socialText: { fontSize: 13, color: Colors.textPrimary, flex: 1 },
+  tiktokBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    backgroundColor: '#69C9D0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#E1F5EE',
+    borderRadius: 10,
+    padding: 10,
+    borderLeftWidth: 3,
+    borderLeftColor: APPROVE_COLOR,
+  },
+  successText: { flex: 1, fontSize: 13, color: APPROVE_COLOR, fontWeight: '600' },
+  vendorChipRow: { flexDirection: 'row' },
+  vendorChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    alignSelf: 'flex-start',
+  },
+  vendorChipLabel: { fontSize: 12, fontWeight: '700' },
+  vendorActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  vendorPauseBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#E67E22',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  vendorPauseBtnText: { fontSize: 13, fontWeight: '700', color: '#E67E22' },
+  vendorReactivateBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: APPROVE_COLOR,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  vendorReactivateBtnText: { fontSize: 13, fontWeight: '700', color: APPROVE_COLOR },
+  vendorDeleteBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: '#FFEBEE',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  vendorDeleteBtnText: { fontSize: 13, fontWeight: '700', color: REJECT_COLOR },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   infoText: { fontSize: 13, color: Colors.textPrimary, flex: 1 },
   bodyText: { fontSize: 13, color: Colors.textSecondary, lineHeight: 20 },
@@ -570,7 +768,7 @@ function RequestCard({
               {item.businessName}
             </Text>
             <Text style={styles.businessEmail} numberOfLines={1}>
-              {item.email}
+              {item.contactEmail}
             </Text>
           </View>
           <TouchableOpacity
@@ -599,16 +797,34 @@ function RequestCard({
                 <Text style={styles.chipValue} numberOfLines={1}>{socialHandle}</Text>
               </View>
             </View>
-          ) : item.phone ? (
+          ) : item.contactPhone ? (
             <View style={styles.chip}>
               <Ionicons name="call-outline" size={13} color={Colors.textSecondary} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.chipLabel}>Teléfono</Text>
-                <Text style={styles.chipValue} numberOfLines={1}>{item.phone}</Text>
+                <Text style={styles.chipValue} numberOfLines={1}>{item.contactPhone}</Text>
               </View>
             </View>
           ) : null}
         </View>
+
+        {/* Vendor state chip (approved requests only) */}
+        {item.status === 'approved' ? (
+          <View style={styles.vendorStateRow}>
+            {(() => {
+              const chip = !item.user?.isActive
+                ? { label: 'Eliminado', bg: '#FFEBEE', text: REJECT_COLOR }
+                : item.user?.sellerStatus === 'paused'
+                ? { label: 'Pausado', bg: '#FFF8E1', text: '#E67E22' }
+                : { label: 'Activo', bg: '#E1F5EE', text: APPROVE_COLOR };
+              return (
+                <View style={[styles.vendorChip, { backgroundColor: chip.bg }]}>
+                  <Text style={[styles.vendorChipText, { color: chip.text }]}>{chip.label}</Text>
+                </View>
+              );
+            })()}
+          </View>
+        ) : null}
 
         {/* Description */}
         {item.description ? (
@@ -658,6 +874,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 export default function AdminRequestsScreen() {
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const [requests, setRequests] = useState<SellerRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -692,6 +909,7 @@ export default function AdminRequestsScreen() {
             setActingId(item._id);
             try {
               await sellerService.approveRequest(item._id);
+              queryClient.invalidateQueries({ queryKey: ['sellerRequests'] });
               setRequests(prev =>
                 prev.map(r => r._id === item._id ? { ...r, status: 'approved' } : r),
               );
@@ -719,6 +937,7 @@ export default function AdminRequestsScreen() {
             setActingId(item._id);
             try {
               await sellerService.rejectRequest(item._id, undefined);
+              queryClient.invalidateQueries({ queryKey: ['sellerRequests'] });
               setRequests(prev =>
                 prev.map(r => r._id === item._id ? { ...r, status: 'rejected' } : r),
               );
@@ -741,6 +960,16 @@ export default function AdminRequestsScreen() {
     setRequests(prev => prev.map(r => r._id === id ? { ...r, status: 'rejected' } : r));
   };
 
+  const handleVendorStateChanged = (id: string, sellerStatus: string, isActive: boolean) => {
+    setRequests(prev =>
+      prev.map(r =>
+        r._id === id && r.user
+          ? { ...r, user: { ...r.user, sellerStatus, isActive } }
+          : r,
+      ),
+    );
+  };
+
   const filtered = filter === 'all' ? requests : requests.filter(r => r.status === filter);
   const pendingCount = requests.filter(r => r.status === 'pending').length;
 
@@ -754,6 +983,7 @@ export default function AdminRequestsScreen() {
           onClose={() => setSelectedRequest(null)}
           onApproved={handleApprovedFromModal}
           onRejected={handleRejectedFromModal}
+          onVendorStateChanged={handleVendorStateChanged}
         />
       ) : null}
 
@@ -999,4 +1229,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 22,
   },
+
+  vendorStateRow: { flexDirection: 'row' },
+  vendorChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    alignSelf: 'flex-start',
+  },
+  vendorChipText: { fontSize: 11, fontWeight: '700' },
 });

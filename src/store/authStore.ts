@@ -2,6 +2,16 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+export interface UserStoreInfo {
+  storeName?: string;
+  description?: string;
+  whatsappNumber?: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  bannerImage?: string;
+  startDate?: string;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -12,6 +22,7 @@ export interface User {
   createdAt?: string;
   sellerStatus?: 'none' | 'pending' | 'approved' | 'rejected' | 'paused';
   isActive?: boolean;
+  storeInfo?: UserStoreInfo;
 }
 
 interface AuthState {
@@ -20,6 +31,7 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   setAuth: (user: User, token: string) => void;
+  updateUser: (partial: Partial<User>) => void;
   logout: () => void;
   setLoading: (loading: boolean) => void;
 }
@@ -34,6 +46,9 @@ export const useAuthStore = create<AuthState>()(
 
       setAuth: (user: User, token: string) =>
         set({ user, token, isAuthenticated: true, isLoading: false }),
+
+      updateUser: (partial: Partial<User>) =>
+        set(state => ({ user: state.user ? { ...state.user, ...partial } : null })),
 
       logout: () =>
         set({ user: null, token: null, isAuthenticated: false }),

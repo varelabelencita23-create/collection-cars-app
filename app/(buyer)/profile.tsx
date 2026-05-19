@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -11,13 +11,18 @@ import {
   Dimensions,
   KeyboardAvoidingView,
   Platform,
+  Modal,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../../src/constants/colors';
 import { useAuth } from '../../src/hooks/useAuth';
 import { useAuthStore } from '../../src/store/authStore';
+import { usersService } from '../../src/services/users.service';
 import { formatDateES } from '../../src/utils/formatDate';
 
 const { width } = Dimensions.get('window');
@@ -29,11 +34,17 @@ interface SettingRowProps {
   onPress?: () => void;
   danger?: boolean;
   badge?: string;
+  soon?: boolean;
 }
 
-function SettingRow({ icon, title, subtitle, onPress, danger = false, badge }: SettingRowProps) {
+function SettingRow({ icon, title, subtitle, onPress, danger = false, badge, soon = false }: SettingRowProps) {
   return (
-    <TouchableOpacity style={styles.settingRow} onPress={onPress} activeOpacity={0.72}>
+    <TouchableOpacity
+      style={[styles.settingRow, soon && { opacity: 0.45 }]}
+      onPress={soon ? undefined : onPress}
+      activeOpacity={soon ? 1 : 0.72}
+      disabled={soon}
+    >
       <View style={[styles.settingIconWrap, danger && styles.settingIconDanger]}>
         <Ionicons name={icon} size={18} color={danger ? Colors.error : Colors.white} />
       </View>
@@ -41,7 +52,11 @@ function SettingRow({ icon, title, subtitle, onPress, danger = false, badge }: S
         <Text style={[styles.settingTitle, danger && styles.settingDangerText]}>{title}</Text>
         {subtitle ? <Text style={styles.settingSubtitle}>{subtitle}</Text> : null}
       </View>
-      {badge ? (
+      {soon ? (
+        <View style={styles.soonBadge}>
+          <Text style={styles.soonBadgeText}>Próximamente</Text>
+        </View>
+      ) : badge ? (
         <View style={styles.settingBadge}>
           <Text style={styles.settingBadgeText}>{badge}</Text>
         </View>
@@ -54,8 +69,15 @@ function SettingRow({ icon, title, subtitle, onPress, danger = false, badge }: S
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user } = useAuthStore();
+  const { user, updateUser } = useAuthStore();
   const { logout } = useAuth();
+
+  const [editVisible, setEditVisible] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAvatar, setEditAvatar] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const handleLogout = () => {
     Alert.alert(
@@ -68,15 +90,183 @@ export default function ProfileScreen() {
     );
   };
 
+  const openEdit = () => {
+    setEditName(user?.name ?? '');
+    setEditEmail(user?.email ?? '');
+    setEditPhone(user?.phone ?? '');
+    setEditAvatar(null);
+    setEditVisible(true);
+  };
+
+  const pickAvatar = () => {
+    Alert.alert('Foto de perfil', 'Elegí de dónde subir la foto', [
+      {
+        text: 'Galería',
+        onPress: async () => {
+          const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (status !== 'granted') {
+            Alert.alert('Permiso necesario', 'Permitir acceso a la galería para cambiar la foto.');
+            return;
+          }
+          const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ['images'],
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.85,
+          });
+          if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
+        },
+      },
+      {
+        text: 'Cámara',
+        onPress: async () => {
+          const { status } = await ImagePicker.requestCameraPermissionsAsync();
+          if (status !== 'granted') {
+            Alert.alert('Permiso necesario', 'Permitir acceso a la cámara para tomar una foto.');
+            return;
+          }
+          const result = await ImagePicker.launchCameraAsync({
+            mediaTypes: ['images'],
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.85,
+          });
+          if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
+        },
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
+
+  const handleSave = async () => {
+    if (!editName.trim()) {
+      Alert.alert('Error', 'El nombre no puede estar vacío.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await usersService.updateMe({
+        name: editName.trim(),
+        email: editEmail.trim() || undefined,
+        phone: editPhone.trim() || undefined,
+        avatarUri: editAvatar?.uri,
+        avatarType: editAvatar?.mimeType ?? undefined,
+        avatarName: editAvatar?.fileName ?? 'avatar.jpg',
+      });
+      updateUser({ name: updated.name, email: updated.email, avatar: updated.avatar, phone: updated.phone });
+      setEditVisible(false);
+      Alert.alert('¡Perfil actualizado!', 'Los cambios se guardaron correctamente.');
+    } catch {
+      Alert.alert('Error', 'No se pudo guardar. Intentá de nuevo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const memberSince = user?.createdAt ? formatDateES(user.createdAt) : 'Enero de 2024';
+  const sellerStatus = user?.sellerStatus;
+
+  const currentAvatarUri = editAvatar ? editAvatar.uri : (user?.avatar ?? null);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
 
       <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.homeBtn}
+          onPress={() => router.navigate('/(buyer)/home' as any)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="home-outline" size={22} color={Colors.white} />
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>Perfil</Text>
+        <View style={styles.homeBtn} />
       </View>
+
+      {/* Edit profile modal */}
+      <Modal visible={editVisible} animationType="slide" transparent onRequestClose={() => setEditVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.modalSheet}
+          >
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Editar perfil</Text>
+
+            {/* Avatar picker */}
+            <TouchableOpacity style={styles.avatarPicker} onPress={pickAvatar} activeOpacity={0.8}>
+              {currentAvatarUri ? (
+                <Image source={{ uri: currentAvatarUri }} style={styles.avatarPickerImg} />
+              ) : (
+                <View style={styles.avatarPickerPlaceholder}>
+                  <Ionicons name="person" size={36} color={Colors.white} />
+                </View>
+              )}
+              <View style={styles.avatarPickerBadge}>
+                <Ionicons name="camera" size={14} color={Colors.white} />
+              </View>
+            </TouchableOpacity>
+            <Text style={styles.avatarPickerHint}>Tocá para cambiar la foto</Text>
+
+            <Text style={styles.inputLabel}>Nombre</Text>
+            <TextInput
+              style={styles.inputField}
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="Tu nombre"
+              placeholderTextColor={Colors.textLight}
+              autoCapitalize="words"
+              maxLength={60}
+            />
+
+            <Text style={styles.inputLabel}>Email</Text>
+            <TextInput
+              style={styles.inputField}
+              value={editEmail}
+              onChangeText={setEditEmail}
+              placeholder="tu@email.com"
+              placeholderTextColor={Colors.textLight}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              maxLength={100}
+            />
+
+            <Text style={styles.inputLabel}>Teléfono</Text>
+            <TextInput
+              style={styles.inputField}
+              value={editPhone}
+              onChangeText={setEditPhone}
+              placeholder="Ej: +54 11 1234 5678"
+              placeholderTextColor={Colors.textLight}
+              keyboardType="phone-pad"
+              maxLength={20}
+            />
+
+            {/* Buttons */}
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setEditVisible(false)}
+                disabled={saving}
+              >
+                <Text style={styles.modalCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalSaveBtn, saving && { opacity: 0.6 }]}
+                onPress={handleSave}
+                disabled={saving}
+              >
+                {saving ? (
+                  <ActivityIndicator size="small" color={Colors.textPrimary} />
+                ) : (
+                  <Text style={styles.modalSaveText}>Guardar</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
       <ScrollView
@@ -85,7 +275,6 @@ export default function ProfileScreen() {
       >
         {/* Profile card */}
         <View style={styles.profileCard}>
-          {/* Avatar with ACCENT ring */}
           <View style={styles.avatarRing}>
             {user?.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.avatar} />
@@ -107,21 +296,50 @@ export default function ProfileScreen() {
           <Text style={styles.since}>Miembro desde {memberSince}</Text>
         </View>
 
-        {/* Seller CTA */}
-        <TouchableOpacity
-          style={styles.sellerBtn}
-          onPress={() => router.push('/seller-request')}
-          activeOpacity={0.85}
-        >
-          <View style={styles.sellerBtnIcon}>
-            <Ionicons name="storefront-outline" size={18} color={Colors.accent} />
+        {/* Seller CTA — conditional on sellerStatus */}
+        {sellerStatus === 'pending' ? (
+          <View style={styles.sellerStatusCard}>
+            <View style={[styles.sellerStatusIcon, { backgroundColor: '#FEF3C7' }]}>
+              <Ionicons name="time-outline" size={20} color="#D97706" />
+            </View>
+            <View style={styles.sellerStatusInfo}>
+              <Text style={[styles.sellerStatusTitle, { color: '#92400E' }]}>Solicitud en revisión</Text>
+              <Text style={styles.sellerStatusSub}>El equipo revisará tu solicitud pronto</Text>
+            </View>
           </View>
-          <View style={styles.sellerBtnInfo}>
-            <Text style={styles.sellerBtnTitle}>Convertirte en vendedor</Text>
-            <Text style={styles.sellerBtnSub}>Publicá tus coleccionables</Text>
+        ) : sellerStatus === 'rejected' ? (
+          <View style={[styles.sellerStatusCard, { borderColor: '#FECACA' }]}>
+            <View style={[styles.sellerStatusIcon, { backgroundColor: '#FEE2E2' }]}>
+              <Ionicons name="close-circle-outline" size={20} color={Colors.error} />
+            </View>
+            <View style={styles.sellerStatusInfo}>
+              <Text style={[styles.sellerStatusTitle, { color: Colors.error }]}>Solicitud rechazada</Text>
+              <Text style={styles.sellerStatusSub}>Podés volver a intentarlo</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.retryBtn}
+              onPress={() => router.push('/seller-request')}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.retryBtnText}>Reintentar</Text>
+            </TouchableOpacity>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={Colors.primaryLight} />
-        </TouchableOpacity>
+        ) : sellerStatus === 'approved' ? null : (
+          <TouchableOpacity
+            style={styles.sellerBtn}
+            onPress={() => router.push('/seller-request')}
+            activeOpacity={0.85}
+          >
+            <View style={styles.sellerBtnIcon}>
+              <Ionicons name="storefront-outline" size={18} color={Colors.accent} />
+            </View>
+            <View style={styles.sellerBtnInfo}>
+              <Text style={styles.sellerBtnTitle}>Convertirte en vendedor</Text>
+              <Text style={styles.sellerBtnSub}>Publicá tus coleccionables</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={Colors.primaryLight} />
+          </TouchableOpacity>
+        )}
 
         {/* Account settings */}
         <Text style={styles.sectionLabel}>CONFIGURACIÓN DE CUENTA</Text>
@@ -129,19 +347,22 @@ export default function ProfileScreen() {
           <SettingRow
             icon="person-outline"
             title="Información Personal"
-            subtitle="Nombre, email, teléfono"
+            subtitle="Nombre y foto de perfil"
+            onPress={openEdit}
           />
           <View style={styles.rowDivider} />
           <SettingRow
             icon="notifications-outline"
             title="Notificaciones"
             subtitle="Alertas de productos y mensajes"
+            soon
           />
           <View style={styles.rowDivider} />
           <SettingRow
             icon="shield-checkmark-outline"
             title="Seguridad"
             subtitle="Contraseña y verificación"
+            soon
           />
         </View>
 
@@ -152,12 +373,14 @@ export default function ProfileScreen() {
             icon="location-outline"
             title="Región e Idioma"
             subtitle="Ecuador · Español"
+            soon
           />
           <View style={styles.rowDivider} />
           <SettingRow
             icon="help-circle-outline"
             title="Asistencia Técnica"
             subtitle="Preguntas frecuentes y contacto"
+            soon
           />
         </View>
 
@@ -171,7 +394,6 @@ export default function ProfileScreen() {
           />
         </View>
 
-        {/* App version */}
         <Text style={styles.version}>Cars Collections · v1.0.0</Text>
       </ScrollView>
       </KeyboardAvoidingView>
@@ -183,10 +405,13 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: {
     backgroundColor: Colors.headerBg,
+    flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 8,
     paddingVertical: 14,
   },
-  headerTitle: { color: Colors.white, fontSize: 17, fontWeight: '700' },
+  homeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   scroll: { padding: 16, gap: 14 },
 
   profileCard: {
@@ -269,6 +494,34 @@ const styles = StyleSheet.create({
   sellerBtnTitle: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary },
   sellerBtnSub: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
 
+  sellerStatusCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  sellerStatusIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sellerStatusInfo: { flex: 1 },
+  sellerStatusTitle: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary },
+  sellerStatusSub: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+  retryBtn: {
+    backgroundColor: Colors.accent,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  retryBtnText: { fontSize: 12, fontWeight: '700', color: Colors.textPrimary },
+
   sectionLabel: {
     fontSize: 11,
     fontWeight: '700',
@@ -316,6 +569,15 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   settingBadgeText: { fontSize: 11, fontWeight: '700', color: Colors.textPrimary },
+  soonBadge: {
+    backgroundColor: '#E8EDF0',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: '#CFD8DC',
+  },
+  soonBadgeText: { fontSize: 10, fontWeight: '600', color: '#546E7A' },
   rowDivider: {
     height: 1,
     backgroundColor: Colors.divider,
@@ -328,4 +590,99 @@ const styles = StyleSheet.create({
     marginTop: 8,
     letterSpacing: 0.3,
   },
+
+  // Edit modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    paddingBottom: 36,
+    gap: 14,
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.border,
+    alignSelf: 'center',
+    marginBottom: 6,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: Colors.textPrimary, textAlign: 'center' },
+  avatarPicker: {
+    alignSelf: 'center',
+    position: 'relative',
+  },
+  avatarPickerImg: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 3,
+    borderColor: Colors.accent,
+  },
+  avatarPickerPlaceholder: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: Colors.primaryMid,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: Colors.accent,
+  },
+  avatarPickerBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.surface,
+  },
+  avatarPickerHint: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginTop: -6,
+  },
+  inputLabel: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  inputField: {
+    height: 50,
+    backgroundColor: Colors.background,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    color: Colors.textPrimary,
+  },
+  modalBtnRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  modalCancelBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCancelText: { fontSize: 15, fontWeight: '600', color: Colors.textSecondary },
+  modalSaveBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalSaveText: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
 });

@@ -2,18 +2,18 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { useAuthStore } from '../store/authStore';
 import { authService, LoginPayload, RegisterPayload } from '../services/auth.service';
+import { usersService } from '../services/users.service';
 
 export function useAuth() {
-  const { setAuth, logout: storeLogout, isLoading, setLoading } = useAuthStore();
+  const { setAuth, logout: storeLogout, updateUser, isLoading, setLoading } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
+  const [pendingPhone, setPendingPhone] = useState(false);
 
   const login = async (payload: LoginPayload) => {
     setLoading(true);
     setError(null);
     try {
       const response = await authService.login(payload);
-      console.log('[Auth] Login raw response:', JSON.stringify(response));
-      console.log('[Auth] user.role:', response.user?.role);
       const { user, token } = response;
       setAuth(user, token);
       redirectByRole(user.role);
@@ -38,19 +38,46 @@ export function useAuth() {
     }
   };
 
-  // Receives idToken from Google OAuth
   const loginWithGoogle = async (idToken: string) => {
     setLoading(true);
     setError(null);
     try {
-      const { user, token } = await authService.googleAuth(idToken);
+      const response = await authService.googleAuth(idToken);
+      const { user, token, requiresPhone } = response;
       setAuth(user, token);
-      redirectByRole(user.role);
+      if (requiresPhone) {
+        // Token is saved; show phone modal before redirecting
+        setPendingPhone(true);
+      } else {
+        redirectByRole(user.role);
+      }
     } catch (err: unknown) {
       setError(extractError(err) ?? 'Error al iniciar sesión con Google. Intentá de nuevo.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const submitPhone = async (phone: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      await usersService.updateMe({ phone });
+      updateUser({ phone });
+      setPendingPhone(false);
+      const { user } = useAuthStore.getState();
+      if (user) redirectByRole(user.role);
+    } catch (err: unknown) {
+      setError(extractError(err) ?? 'Error al guardar el teléfono. Intentá de nuevo.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const dismissPendingPhone = () => {
+    setPendingPhone(false);
+    const { user } = useAuthStore.getState();
+    if (user) redirectByRole(user.role);
   };
 
   const logout = async () => {
@@ -59,11 +86,21 @@ export function useAuth() {
     router.replace('/(auth)/welcome');
   };
 
-  return { login, register, loginWithGoogle, logout, isLoading, error, setError };
+  return {
+    login,
+    register,
+    loginWithGoogle,
+    submitPhone,
+    dismissPendingPhone,
+    logout,
+    isLoading,
+    error,
+    setError,
+    pendingPhone,
+  };
 }
 
 function redirectByRole(role: string) {
-  console.log('[Auth] redirectByRole called with role:', JSON.stringify(role));
   if (role === 'seller') router.replace('/(seller)/home');
   else if (role === 'admin') router.replace('/(admin)/home');
   else router.replace('/(buyer)/home');

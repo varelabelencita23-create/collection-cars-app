@@ -5,17 +5,22 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ErrorBoundary } from '../src/components/ui/ErrorBoundary';
+import { FavoritesContext } from '../src/context/FavoritesContext';
+import { useFavorites } from '../src/hooks/useFavorites';
 
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
 export default function RootLayout() {
+  const favHook = useFavorites();
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
     <QueryClientProvider client={queryClient}>
     <ErrorBoundary>
       <SafeAreaProvider>
+        <FavoritesContext.Provider value={favHook}>
         <StatusBar style="light" />
         <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
           <Stack.Screen name="index" />
@@ -36,6 +41,7 @@ export default function RootLayout() {
             options={{ animation: 'slide_from_bottom' }}
           />
         </Stack>
+        </FavoritesContext.Provider>
       </SafeAreaProvider>
     </ErrorBoundary>
     </QueryClientProvider>

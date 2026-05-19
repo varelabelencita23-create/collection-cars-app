@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   View,
   Text,
@@ -10,13 +11,20 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
+  Modal,
+  TextInput,
+  ActivityIndicator,
+  Image,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../../src/constants/colors';
 import { useAuthStore } from '../../src/store/authStore';
 import { productsService } from '../../src/services/products.service';
+import { usersService } from '../../src/services/users.service';
+import { sellerService } from '../../src/services/seller.service';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 
@@ -29,11 +37,13 @@ function AdminActionBtn({
   label,
   subtitle,
   onPress,
+  badge,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   subtitle: string;
   onPress: () => void;
+  badge?: number;
 }) {
   return (
     <TouchableOpacity style={styles.adminBtn} onPress={onPress} activeOpacity={0.8}>
@@ -44,16 +54,109 @@ function AdminActionBtn({
         <Text style={styles.adminBtnLabel}>{label}</Text>
         <Text style={styles.adminBtnSub}>{subtitle}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={ADMIN_ACCENT} />
+      {badge ? (
+        <View style={styles.adminBtnBadge}>
+          <Text style={styles.adminBtnBadgeText}>{badge}</Text>
+        </View>
+      ) : (
+        <Ionicons name="chevron-forward" size={18} color={ADMIN_ACCENT} />
+      )}
     </TouchableOpacity>
   );
 }
 
 export default function AdminProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, logout } = useAuthStore();
+  const { user, logout, updateUser } = useAuthStore();
   const [productCount, setProductCount] = useState<number | string>('…');
   const { count: favCount } = useContext(FavoritesContext);
+
+  const { data: requestsData = [] } = useQuery({
+    queryKey: ['sellerRequests'],
+    queryFn: sellerService.getRequests,
+    staleTime: 15_000,
+  });
+  const pendingCount = (requestsData as any[]).filter((r: any) => r.status === 'pending').length;
+
+  const [editVisible, setEditVisible] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editAvatar, setEditAvatar] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const openEdit = () => {
+    setEditName(user?.name ?? '');
+    setEditEmail(user?.email ?? '');
+    setEditPhone(user?.phone ?? '');
+    setEditAvatar(null);
+    setEditVisible(true);
+  };
+
+  const pickAvatar = () => {
+    Alert.alert('Foto de perfil', 'Elegí de dónde subir la foto', [
+      {
+        text: 'Galería',
+        onPress: async () => {
+          const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (status !== 'granted') {
+            Alert.alert('Permiso necesario', 'Permitir acceso a la galería para cambiar la foto.');
+            return;
+          }
+          const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ['images'],
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.85,
+          });
+          if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
+        },
+      },
+      {
+        text: 'Cámara',
+        onPress: async () => {
+          const { status } = await ImagePicker.requestCameraPermissionsAsync();
+          if (status !== 'granted') {
+            Alert.alert('Permiso necesario', 'Permitir acceso a la cámara para tomar una foto.');
+            return;
+          }
+          const result = await ImagePicker.launchCameraAsync({
+            mediaTypes: ['images'],
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.85,
+          });
+          if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
+        },
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
+
+  const handleSaveProfile = async () => {
+    if (!editName.trim()) {
+      Alert.alert('Error', 'El nombre no puede estar vacío.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await usersService.updateMe({
+        name: editName.trim(),
+        email: editEmail.trim() || undefined,
+        phone: editPhone.trim() || undefined,
+        avatarUri: editAvatar?.uri,
+        avatarType: editAvatar?.mimeType ?? undefined,
+        avatarName: editAvatar?.fileName ?? 'avatar.jpg',
+      });
+      updateUser({ name: updated.name, email: updated.email, avatar: updated.avatar, phone: updated.phone });
+      setEditVisible(false);
+      Alert.alert('¡Perfil actualizado!', 'Los cambios se guardaron correctamente.');
+    } catch {
+      Alert.alert('Error', 'No se pudo guardar. Intentá de nuevo.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   useEffect(() => {
     productsService
@@ -88,8 +191,87 @@ export default function AdminProfileScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={ADMIN_BG} barStyle="light-content" />
 
+      {/* Personal profile edit modal */}
+      <Modal visible={editVisible} animationType="slide" transparent onRequestClose={() => setEditVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalSheet}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Editar perfil</Text>
+
+            <TouchableOpacity style={styles.avatarPicker} onPress={pickAvatar} activeOpacity={0.8}>
+              {(editAvatar ? editAvatar.uri : user?.avatar) ? (
+                <Image source={{ uri: editAvatar ? editAvatar.uri : user!.avatar! }} style={styles.avatarPickerImg} />
+              ) : (
+                <View style={styles.avatarPickerPlaceholder}>
+                  <Text style={styles.avatarPickerInitials}>{initials}</Text>
+                </View>
+              )}
+              <View style={styles.avatarPickerBadge}>
+                <Ionicons name="camera" size={14} color={Colors.white} />
+              </View>
+            </TouchableOpacity>
+            <Text style={styles.avatarPickerHint}>Tocá para cambiar la foto</Text>
+
+            <Text style={styles.inputLabel}>Nombre</Text>
+            <TextInput
+              style={styles.inputField}
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="Tu nombre"
+              placeholderTextColor={Colors.textLight}
+              autoCapitalize="words"
+              maxLength={60}
+            />
+
+            <Text style={styles.inputLabel}>Email</Text>
+            <TextInput
+              style={styles.inputField}
+              value={editEmail}
+              onChangeText={setEditEmail}
+              placeholder="tu@email.com"
+              placeholderTextColor={Colors.textLight}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              maxLength={100}
+            />
+
+            <Text style={styles.inputLabel}>Número de teléfono (WhatsApp)</Text>
+            <TextInput
+              style={styles.inputField}
+              value={editPhone}
+              onChangeText={setEditPhone}
+              placeholder="Ej: 5491112345678"
+              placeholderTextColor={Colors.textLight}
+              keyboardType="phone-pad"
+              maxLength={20}
+            />
+
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setEditVisible(false)} disabled={saving}>
+                <Text style={styles.modalCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.modalSaveBtn, saving && { opacity: 0.6 }]} onPress={handleSaveProfile} disabled={saving}>
+                {saving ? (
+                  <ActivityIndicator size="small" color={ADMIN_BG} />
+                ) : (
+                  <Text style={styles.modalSaveText}>Guardar</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
       <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.homeBtn}
+          onPress={() => router.navigate('/(admin)/home' as any)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="home-outline" size={22} color={Colors.white} />
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>Mi Perfil</Text>
+        <View style={styles.homeBtn} />
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
@@ -107,11 +289,18 @@ export default function AdminProfileScreen() {
 
           {/* Avatar section */}
           <View style={styles.avatarSection}>
-            <View style={styles.avatarRing}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{initials}</Text>
+            <TouchableOpacity style={styles.avatarRing} onPress={openEdit} activeOpacity={0.85}>
+              {user?.avatar ? (
+                <Image source={{ uri: user.avatar }} style={styles.avatar} />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarText}>{initials}</Text>
+                </View>
+              )}
+              <View style={styles.avatarEditBadge}>
+                <Ionicons name="pencil" size={11} color={ADMIN_BG} />
               </View>
-            </View>
+            </TouchableOpacity>
             <Text style={styles.userName}>{user?.name ?? 'Administrador'}</Text>
             <Text style={styles.userEmail}>{user?.email ?? ''}</Text>
             <View style={styles.roleBadge}>
@@ -171,6 +360,7 @@ export default function AdminProfileScreen() {
               label="Solicitudes de vendedor"
               subtitle="Revisá y gestioná solicitudes pendientes"
               onPress={() => router.push('/(admin)/requests')}
+              badge={pendingCount > 0 ? pendingCount : undefined}
             />
             <View style={styles.panelDivider} />
             <AdminActionBtn
@@ -185,6 +375,20 @@ export default function AdminProfileScreen() {
               label="Gestionar publicidades"
               subtitle="Banners y tiendas destacadas en el home"
               onPress={() => router.push('/(admin)/offers' as any)}
+            />
+            <View style={styles.panelDivider} />
+            <AdminActionBtn
+              icon="storefront-outline"
+              label="Gestionar tiendas"
+              subtitle="Ver, suspender y gestionar vendedores"
+              onPress={() => router.push('/(admin)/stores' as any)}
+            />
+            <View style={styles.panelDivider} />
+            <AdminActionBtn
+              icon="people-outline"
+              label="Gestionar vendedores"
+              subtitle="Pausar, reactivar o degradar vendedores"
+              onPress={() => router.push('/(admin)/users' as any)}
             />
           </View>
 
@@ -208,11 +412,13 @@ const styles = StyleSheet.create({
 
   header: {
     backgroundColor: ADMIN_BG,
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 14,
   },
-  headerTitle: { color: Colors.white, fontSize: 17, fontWeight: '700' },
+  homeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
 
   scroll: { padding: 16, gap: 14 },
 
@@ -223,8 +429,14 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: ADMIN_ACCENT,
     marginBottom: 6,
+    position: 'relative',
   },
   avatar: {
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+  },
+  avatarPlaceholder: {
     width: 82,
     height: 82,
     borderRadius: 41,
@@ -233,6 +445,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { fontSize: 30, fontWeight: '800', color: Colors.white },
+  avatarEditBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: ADMIN_ACCENT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: Colors.white,
+  },
   userName: {
     fontSize: Math.min(width * 0.05, 20),
     fontWeight: '800',
@@ -354,6 +579,16 @@ const styles = StyleSheet.create({
   adminBtnContent: { flex: 1 },
   adminBtnLabel: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
   adminBtnSub: { fontSize: 12, color: Colors.textSecondary, marginTop: 2, lineHeight: 16 },
+  adminBtnBadge: {
+    minWidth: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#E53935',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  adminBtnBadgeText: { color: '#fff', fontSize: 12, fontWeight: '800' },
 
   logoutBtn: {
     flexDirection: 'row',
@@ -368,4 +603,52 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   logoutText: { fontSize: 15, fontWeight: '700', color: '#E53935' },
+
+  // Personal edit modal
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalSheet: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    paddingBottom: 36,
+    gap: 14,
+  },
+  modalHandle: {
+    width: 40, height: 4, borderRadius: 2,
+    backgroundColor: Colors.border, alignSelf: 'center', marginBottom: 6,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: Colors.textPrimary, textAlign: 'center' },
+  avatarPicker: { alignSelf: 'center', position: 'relative' },
+  avatarPickerImg: { width: 80, height: 80, borderRadius: 40, borderWidth: 3, borderColor: ADMIN_ACCENT },
+  avatarPickerPlaceholder: {
+    width: 80, height: 80, borderRadius: 40,
+    backgroundColor: Colors.primaryMid, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 3, borderColor: ADMIN_ACCENT,
+  },
+  avatarPickerInitials: { fontSize: 28, fontWeight: '800', color: Colors.white },
+  avatarPickerBadge: {
+    position: 'absolute', bottom: 0, right: 0,
+    width: 26, height: 26, borderRadius: 13,
+    backgroundColor: ADMIN_ACCENT, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: Colors.surface,
+  },
+  avatarPickerHint: { fontSize: 12, color: Colors.textSecondary, textAlign: 'center', marginTop: -6 },
+  inputLabel: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  inputField: {
+    height: 50, backgroundColor: Colors.background, borderRadius: 12,
+    borderWidth: 1.5, borderColor: Colors.border, paddingHorizontal: 14,
+    fontSize: 15, color: Colors.textPrimary,
+  },
+  modalBtnRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
+  modalCancelBtn: {
+    flex: 1, height: 48, borderRadius: 12, borderWidth: 1.5,
+    borderColor: Colors.border, alignItems: 'center', justifyContent: 'center',
+  },
+  modalCancelText: { fontSize: 15, fontWeight: '600', color: Colors.textSecondary },
+  modalSaveBtn: {
+    flex: 1, height: 48, borderRadius: 12,
+    backgroundColor: ADMIN_ACCENT, alignItems: 'center', justifyContent: 'center',
+  },
+  modalSaveText: { fontSize: 15, fontWeight: '700', color: ADMIN_BG },
 });

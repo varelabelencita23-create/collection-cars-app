@@ -26,8 +26,23 @@ export const offersService = {
     return data.promotions ?? [];
   },
 
+  getAllAdmin: async (type?: 'offer' | 'new_store'): Promise<Promotion[]> => {
+    try {
+      const params = type ? { type } : {};
+      const { data } = await api.get<{ promotions: Promotion[] }>('/promotions/admin/all', { params });
+      return data.promotions ?? [];
+    } catch {
+      return [];
+    }
+  },
+
+  removeStoreAd: async (id: string): Promise<void> => {
+    await api.delete(`/promotions/store/${id}`);
+  },
+
   create: async (formData: FormData): Promise<Promotion> => {
     const { data } = await api.post<{ success: boolean; promotion: Promotion }>('/promotions', formData, {
+      timeout: 60000,
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     return data.promotion;

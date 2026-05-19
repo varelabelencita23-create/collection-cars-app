@@ -7,10 +7,10 @@ import {
   TouchableOpacity,
   StyleSheet,
   Dimensions,
-  Share,
   StatusBar,
   Animated,
   Pressable,
+  Modal,
 } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -46,6 +46,7 @@ export default function ProductDetailScreen() {
 
   const { favoriteIds, toggleFavorite } = useContext(FavoritesContext);
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [imageZoomVisible, setImageZoomVisible] = useState(false);
   const whatsappScale = useRef(new Animated.Value(1)).current;
 
   const press = (a: Animated.Value) =>
@@ -73,32 +74,46 @@ export default function ProductDetailScreen() {
   const currentImage = images[selectedImageIdx] as string | null;
   const isFav = favoriteIds.includes(product._id);
 
+  const whatsappNumber = product.seller?.storeInfo?.whatsappNumber ?? '';
+
   const handleWhatsApp = () => {
-    const whatsapp = product.seller?.storeInfo?.whatsappNumber;
-    if (whatsapp) {
-      openWhatsApp(
-        whatsapp,
-        `Hola! Me interesa "${product.title}" que encontré en Cars Collections. ¿Sigue disponible?`
-      );
-    }
+    if (!whatsappNumber) return;
+    openWhatsApp(
+      whatsappNumber,
+      `Hola! Me interesa "${product.title}" que encontré en Cars Collections. ¿Sigue disponible?`
+    );
   };
 
-  const handleShare = async () => {
-    try {
-      await Share.share({
-        title: product.title,
-        message:
-          `🚗 *${product.title}*\n` +
-          `Modelo: ${product.model}\n` +
-          `Precio: $${product.price.toFixed(2)} USD\n\n` +
-          `Encontralo en Cars Collections`,
-      });
-    } catch {}
-  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
+
+      {/* ── Fullscreen image zoom modal ──────────────────────────────── */}
+      <Modal
+        visible={imageZoomVisible}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setImageZoomVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: '#000' }}>
+          <StatusBar backgroundColor="#000" barStyle="light-content" />
+          {currentImage ? (
+            <Image
+              source={{ uri: currentImage }}
+              style={{ flex: 1 }}
+              resizeMode="contain"
+            />
+          ) : null}
+          <TouchableOpacity
+            style={[styles.zoomCloseBtn, { top: insets.top + 16 }]}
+            onPress={() => setImageZoomVisible(false)}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="close" size={28} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      </Modal>
 
       {/* ── Header ─────────────────────────────────────────────────────── */}
       <View style={styles.header}>
@@ -106,9 +121,7 @@ export default function ProductDetailScreen() {
           <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{product.title}</Text>
-        <TouchableOpacity onPress={handleShare} style={styles.headerBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <Ionicons name="share-social-outline" size={20} color={Colors.white} />
-        </TouchableOpacity>
+        <View style={{ width: 38 }} />
       </View>
 
       <ScrollView
@@ -116,7 +129,11 @@ export default function ProductDetailScreen() {
         contentContainerStyle={{ paddingBottom: 160 + insets.bottom }}
       >
         {/* ── Main image ─────────────────────────────────────────────────── */}
-        <View style={styles.mainImageContainer}>
+        <TouchableOpacity
+          activeOpacity={0.92}
+          onPress={() => currentImage && setImageZoomVisible(true)}
+          style={styles.mainImageContainer}
+        >
           {currentImage ? (
             <Image source={{ uri: currentImage }} style={styles.mainImage} resizeMode="contain" />
           ) : (
@@ -134,10 +151,17 @@ export default function ProductDetailScreen() {
             <Ionicons
               name={isFav ? 'heart' : 'heart-outline'}
               size={22}
-              color={isFav ? Colors.favorite : Colors.textSecondary}
+              color={isFav ? Colors.favorite : Colors.border}
             />
           </TouchableOpacity>
-        </View>
+
+          {/* Zoom hint */}
+          {currentImage ? (
+            <View style={styles.zoomHint}>
+              <Ionicons name="expand-outline" size={14} color="rgba(255,255,255,0.8)" />
+            </View>
+          ) : null}
+        </TouchableOpacity>
 
         {/* ── Thumbnails ─────────────────────────────────────────────────── */}
         {images.length > 1 && (
@@ -244,35 +268,21 @@ export default function ProductDetailScreen() {
 
       {/* ── Sticky bottom bar ──────────────────────────────────────────── */}
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
-        {product.seller?.storeInfo?.whatsappNumber ? (
-          <Animated.View style={{ transform: [{ scale: whatsappScale }] }}>
-            <Pressable
-              style={styles.whatsappBtn}
-              onPress={handleWhatsApp}
-              onPressIn={() => press(whatsappScale)}
-              onPressOut={() => release(whatsappScale)}
-              android_ripple={{ color: 'rgba(255,255,255,0.22)', borderless: false }}
-            >
-              <Ionicons name="logo-whatsapp" size={22} color={Colors.white} />
-              <Text style={styles.whatsappText}>Contacto via WhatsApp</Text>
-            </Pressable>
-          </Animated.View>
-        ) : null}
-
-        <TouchableOpacity
-          style={styles.favBottomBtn}
-          onPress={() => toggleFavorite(product._id)}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name={isFav ? 'heart' : 'heart-outline'}
-            size={20}
-            color={isFav ? Colors.favorite : Colors.textSecondary}
-          />
-          <Text style={[styles.favBottomText, isFav && { color: Colors.favorite }]}>
-            {isFav ? 'Guardado en Favoritos' : 'Agregar a Favoritos'}
-          </Text>
-        </TouchableOpacity>
+        <Animated.View style={[{ transform: [{ scale: whatsappScale }] }, !whatsappNumber && styles.whatsappBtnDisabled]}>
+          <Pressable
+            style={styles.whatsappBtn}
+            onPress={handleWhatsApp}
+            onPressIn={() => whatsappNumber && press(whatsappScale)}
+            onPressOut={() => whatsappNumber && release(whatsappScale)}
+            android_ripple={whatsappNumber ? { color: 'rgba(255,255,255,0.22)', borderless: false } : null}
+            disabled={!whatsappNumber}
+          >
+            <Ionicons name="logo-whatsapp" size={22} color={Colors.white} />
+            <Text style={styles.whatsappText}>
+              {whatsappNumber ? 'Contacto via WhatsApp' : 'Sin teléfono registrado'}
+            </Text>
+          </Pressable>
+        </Animated.View>
       </View>
     </View>
   );
@@ -449,19 +459,7 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   whatsappText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
-  favBottomBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 8,
-  },
-  favBottomText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-
+  whatsappBtnDisabled: { opacity: 0.4 },
   /* Error state */
   errorContainer: {
     flex: 1,
@@ -486,4 +484,26 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   errorBtnText: { color: Colors.textPrimary, fontWeight: '700', fontSize: 15 },
+
+  zoomHint: {
+    position: 'absolute',
+    bottom: 10,
+    right: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomCloseBtn: {
+    position: 'absolute',
+    right: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

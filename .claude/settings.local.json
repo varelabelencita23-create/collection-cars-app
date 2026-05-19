@@ -42,7 +42,20 @@
       "PowerShell(ls \"C:\\\\Users\\\\Liliana\\\\Downloads\\\\\" | Where-Object { $_.Name -match \"png|jpg|jpeg|webp|14_may|ChatGPT\" } | Select-Object Name, LastWriteTime)",
       "PowerShell(\\(ls \"C:\\\\Users\\\\Liliana\\\\Downloads\\\\\"\\).Count)",
       "PowerShell(ls \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\\" | Where-Object { $_.Name -ne \"node_modules\" } | Select-Object Name, Mode)",
-      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\\\\\" -Recurse | Where-Object { -not $_.PSIsContainer } | Select-Object FullName | Format-Table -AutoSize)"
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\\\\\" -Recurse | Where-Object { -not $_.PSIsContainer } | Select-Object FullName | Format-Table -AutoSize)",
+      "Bash(node -e \"const o=require\\('./openapi.json'\\); const paths=Object.entries\\(o.paths\\); paths.forEach\\(\\([p,v]\\)=>{ Object.entries\\(v\\).forEach\\(\\([m,d]\\)=>{ console.log\\(m.toUpperCase\\(\\).padEnd\\(7\\), p, '-', d.summary||''\\) }\\)}\\)\")",
+      "Bash(node -e \"const o=require\\('./openapi.json'\\); const p=o.paths['/api/products']['get']; console.log\\(JSON.stringify\\(p.parameters,null,2\\)\\)\")",
+      "Bash(node -e \"const o=require\\('./openapi.json'\\); const p=o.paths['/api/users/me']['put']; console.log\\(JSON.stringify\\(p,null,2\\)\\)\")",
+      "Bash(Get-ChildItem -Recurse -Filter \"*.ts\" \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\")",
+      "Bash(Select-Object -ExpandProperty FullName)",
+      "Bash(node -e \"const p = require\\('./node_modules/expo-auth-session/package.json'\\); console.log\\(p.version\\)\")",
+      "Bash(node -e \"const m = require\\('./node_modules/expo-auth-session/build/AuthSession'\\); console.log\\(Object.keys\\(m\\).filter\\(k => k.toLowerCase\\(\\).includes\\('redirect'\\)\\)\\)\")",
+      "Bash(Remove-Item *)",
+      "Bash(echo \"Exit: $?\")",
+      "Bash(Get-ChildItem *)",
+      "Bash(Select-Object -Property FullName, PSIsContainer)",
+      "Bash(Format-List)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\" -Recurse -Directory | Where-Object {$_.Name -match \"backend|server|routes|models|api\"} | Sort-Object FullName)"
     ]
   }
 }

@@ -1,64 +1,54 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { useState, useCallback, useEffect } from 'react';
 import { productsService, Product, ProductFilters, ProductsResponse } from '../services/products.service';
 
-async function fetchWithRetry(
-  fn: () => Promise<ProductsResponse>,
-  retries = 2
-): Promise<ProductsResponse> {
-  try {
-    return await fn();
-  } catch (err) {
-    if (retries > 0) return fetchWithRetry(fn, retries - 1);
-    throw err;
-  }
-}
+export function useProducts(initialFilters: Omit<ProductFilters, 'page'> = {}) {
+  const [filters, setFiltersState] = useState<Omit<ProductFilters, 'page'>>(initialFilters);
 
-export function useProducts(initialFilters: ProductFilters = {}) {
-  const [data, setData] = useState<ProductsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [filters, setFiltersState] = useState<ProductFilters>(initialFilters);
+  const {
+    data,
+    isLoading,
+    isFetching,
+    isFetchingNextPage,
+    error,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+  } = useInfiniteQuery({
+    queryKey: ['products', filters],
+    queryFn: ({ pageParam }) =>
+      productsService.getAll({ ...filters, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage: ProductsResponse) =>
+      lastPage.page < lastPage.pages ? lastPage.page + 1 : undefined,
+    staleTime: 0,
+    retry: 2,
+  });
 
-  const fetch = useCallback(async (opts: { silent?: boolean } = {}) => {
-    if (!opts.silent) setLoading(true);
-    setError(null);
-    try {
-      const result = await fetchWithRetry(() => productsService.getAll(filters));
-      setData(result);
-    } catch {
-      setError('No se pudieron cargar los productos.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [filters]);
-
-  useEffect(() => { fetch(); }, [fetch]);
+  const products = data?.pages.flatMap((p) => p.products) ?? [];
+  const total = data?.pages[data.pages.length - 1]?.total ?? 0;
 
   const refresh = useCallback(async () => {
-    setRefreshing(true);
-    setError(null);
-    try {
-      const result = await fetchWithRetry(() => productsService.getAll(filters));
-      setData(result);
-    } catch {
-      setError('No se pudieron cargar los productos.');
-    } finally {
-      setRefreshing(false);
-    }
-  }, [filters]);
+    await refetch();
+  }, [refetch]);
+
+  const fetchMore = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   return {
-    products: Array.isArray(data?.products) ? data!.products : [],
-    total: data?.total ?? 0,
-    loading,
-    refreshing,
-    error,
-    refetch: fetch,
+    products,
+    total,
+    loading: isLoading,
+    refreshing: isFetching && !isLoading && !isFetchingNextPage,
+    loadingMore: isFetchingNextPage,
+    hasMore: hasNextPage ?? false,
+    error: error ? 'No se pudieron cargar los productos.' : null,
+    refetch: () => { refetch(); },
     refresh,
-    setFilters: (f: Partial<ProductFilters>) =>
-      setFiltersState(prev => ({ ...prev, ...f })),
+    fetchMore,
+    setFilters: (f: Partial<Omit<ProductFilters, 'page'>>) =>
+      setFiltersState((prev) => ({ ...prev, ...f })),
   };
 }
 

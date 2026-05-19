@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -25,17 +25,7 @@ const SLIDES = [
 export default function WelcomeScreen() {
   const [activeIndex, setActiveIndex] = useState(0);
   const flatRef = useRef<FlatList>(null);
-  const glowAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(glowAnim, { toValue: 1, duration: 1000, useNativeDriver: true }),
-        Animated.timing(glowAnim, { toValue: 0, duration: 1000, useNativeDriver: true }),
-      ])
-    ).start();
-  }, []);
 
   const pressIn = () =>
     Animated.spring(scaleAnim, { toValue: 0.95, useNativeDriver: true, friction: 8 }).start();
@@ -56,14 +46,14 @@ export default function WelcomeScreen() {
     }
   };
 
-  const btnLabel = activeIndex === SLIDES.length - 1 ? 'Comenzar' : 'Iniciar';
+  const btnLabel = activeIndex === SLIDES.length - 1 ? 'Iniciar' : 'Siguiente';
 
   return (
     <View style={styles.container}>
       <StatusBar hidden />
       <ImageBackground
-        source={require('../../assets/welcome-bg.png')}
-        style={StyleSheet.absoluteFill}
+        source={require('../../assets/splascreen_nocturno.png')}
+        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
         resizeMode="cover"
       />
 
@@ -96,24 +86,19 @@ export default function WelcomeScreen() {
       />
 
       <View style={styles.bottom}>
-        {/* Pulsing glow CTA */}
-        <View style={styles.btnWrapper}>
-          <Animated.View
-            style={[styles.glowLayer, { opacity: glowAnim.interpolate({ inputRange: [0, 1], outputRange: [0.2, 0.8] }) }]}
-            pointerEvents="none"
-          />
-          <Animated.View style={{ transform: [{ scale: scaleAnim }], width: '100%' }}>
-            <TouchableOpacity
-              style={styles.iniciarBtn}
-              onPress={handleNext}
-              onPressIn={pressIn}
-              onPressOut={pressOut}
-              activeOpacity={1}
-            >
-              <Text style={styles.iniciarText}>{btnLabel}</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </View>
+        <Animated.View style={{ transform: [{ scale: scaleAnim }], width: '100%' }}>
+          <TouchableOpacity
+            style={styles.iniciarBtn}
+            onPress={handleNext}
+            onPressIn={pressIn}
+            onPressOut={pressOut}
+            activeOpacity={0.85}
+          >
+            <Text style={activeIndex === SLIDES.length - 1 ? styles.btnTextFinal : styles.btnText}>
+              {btnLabel}
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
 
         {/* Dots */}
         <View style={styles.dots}>
@@ -121,7 +106,6 @@ export default function WelcomeScreen() {
             <View key={i} style={[styles.dot, i === activeIndex && styles.dotActive]} />
           ))}
         </View>
-
       </View>
     </View>
   );
@@ -183,37 +167,31 @@ const styles = StyleSheet.create({
     gap: 18,
     alignItems: 'center',
   },
-  btnWrapper: {
-    width: '100%',
-    position: 'relative',
-  },
-  glowLayer: {
-    position: 'absolute',
-    top: -8,
-    left: -8,
-    right: -8,
-    bottom: -8,
-    borderRadius: 58,
-    backgroundColor: '#FDC010',
-    shadowColor: '#FDC010',
-    shadowOffset: { width: 0, height: 0 },
-    shadowRadius: 20,
-    shadowOpacity: 0.9,
-  },
   iniciarBtn: {
     width: '100%',
-    backgroundColor: Colors.accent,
-    borderRadius: 50,
+    backgroundColor: '#FDC010',
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 48,
     paddingVertical: 16,
+    paddingHorizontal: 32,
+    shadowColor: '#FDC010',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 7,
   },
-  iniciarText: {
-    color: Colors.primaryDark,
-    fontSize: Math.min(width * 0.044, 17),
-    fontWeight: '800',
-    letterSpacing: 0.3,
+  btnText: {
+    color: '#37474F',
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+  },
+  btnTextFinal: {
+    color: '#37474F',
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 0.8,
   },
   dots: {
     flexDirection: 'row',

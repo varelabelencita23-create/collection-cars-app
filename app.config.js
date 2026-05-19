@@ -2,7 +2,7 @@ module.exports = ({ config }) => ({
   ...config,
   name: 'Cars Collections',
   slug: 'collection-cars-app',
-  scheme: 'carsapp',
+  scheme: 'com.carcollection.app',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
@@ -59,9 +59,11 @@ module.exports = ({ config }) => ({
   extra: {
     apiUrl: process.env.API_URL ?? 'https://collection-cars-api-production.up.railway.app',
     googleClientId: process.env.GOOGLE_CLIENT_ID_EXPO,
+    googleAndroidClientId: process.env.GOOGLE_CLIENT_ID_ANDROID,
+    googleIosClientId: process.env.GOOGLE_CLIENT_ID_IOS,
     eas: {
       projectId: '3dc75a5e-51d6-44a4-a7fa-f50173f1c93d',
-},
+    },
   },
   experiments: {
     typedRoutes: true,

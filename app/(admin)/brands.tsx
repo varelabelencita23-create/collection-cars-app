@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   View,
   Text,
@@ -53,31 +54,12 @@ async function pickImage(source: 'gallery' | 'camera'): Promise<string | null> {
     return null;
   }
   const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: ['images'],
     quality: 0.85,
     allowsEditing: true,
     aspect: [1, 1],
   });
   return result.canceled ? null : result.assets[0].uri;
-}
-
-function showImageSourceAlert(onPick: (uri: string) => void) {
-  Alert.alert('Seleccionar imagen', undefined, [
-    {
-      text: 'Galería',
-      onPress: async () => {
-        const uri = await pickImage('gallery');
-        if (uri) onPick(uri);
-      },
-    },
-    {
-      text: 'Cámara',
-      onPress: async () => {
-        const uri = await pickImage('camera');
-        if (uri) onPick(uri);
-      },
-    },
-    { text: 'Cancelar', style: 'cancel' },
-  ]);
 }
 
 // ─── Brand form modal (create / edit) ────────────────────────────────────────
@@ -96,7 +78,7 @@ function BrandFormModal({
 
   const [name, setName] = useState(editing?.name ?? '');
   const [iconUri, setIconUri] = useState<string | null>(editing?.iconUrl ?? null);
-  const [promoUri, setPromoUri] = useState<string | null>(editing?.promoImageUrl ?? null);
+  const [showSourceModal, setShowSourceModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -108,9 +90,9 @@ function BrandFormModal({
     try {
       let result: Brand;
       if (isEdit) {
-        result = await brandsService.update(editing!._id, name.trim(), iconUri ?? undefined, promoUri ?? undefined);
+        result = await brandsService.update(editing!._id, name.trim(), iconUri ?? undefined);
       } else {
-        result = await brandsService.create(name.trim(), iconUri!, promoUri ?? undefined);
+        result = await brandsService.create(name.trim(), iconUri!);
       }
       onSaved(result);
       onClose();
@@ -162,7 +144,7 @@ function BrandFormModal({
               <Text style={form.label}>Logo {isEdit ? '' : '*'}</Text>
               <TouchableOpacity
                 style={form.imagePicker}
-                onPress={() => showImageSourceAlert(setIconUri)}
+                onPress={() => setShowSourceModal(true)}
                 disabled={saving}
                 activeOpacity={0.8}
               >
@@ -178,35 +160,6 @@ function BrandFormModal({
                   <>
                     <Ionicons name="image-outline" size={32} color={ADMIN_BG} />
                     <Text style={form.imagePickerTitle}>Subir logo</Text>
-                    <Text style={form.imagePickerSub}>Galería o cámara</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
-
-            <View style={form.fieldGroup}>
-              <Text style={form.label}>Imagen promocional (opcional)</Text>
-              <TouchableOpacity
-                style={[form.imagePicker, form.imagePickerWide]}
-                onPress={() => showImageSourceAlert(setPromoUri)}
-                disabled={saving}
-                activeOpacity={0.8}
-              >
-                {promoUri ? (
-                  <>
-                    <Image source={{ uri: promoUri }} style={form.imagePreviewWide} resizeMode="cover" />
-                    <View style={form.imageOverlay}>
-                      <Ionicons name="camera" size={22} color="#fff" />
-                      <Text style={form.imageOverlayText}>Cambiar</Text>
-                    </View>
-                    <TouchableOpacity style={form.removeImageBtn} onPress={() => setPromoUri(null)}>
-                      <Ionicons name="close-circle" size={22} color="#E53935" />
-                    </TouchableOpacity>
-                  </>
-                ) : (
-                  <>
-                    <Ionicons name="images-outline" size={32} color={ADMIN_BG} />
-                    <Text style={form.imagePickerTitle}>Subir imagen promo</Text>
                     <Text style={form.imagePickerSub}>Galería o cámara</Text>
                   </>
                 )}
@@ -230,6 +183,49 @@ function BrandFormModal({
             </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
+
+        {showSourceModal ? (
+          <TouchableOpacity
+            style={form.sourceOverlay}
+            activeOpacity={1}
+            onPress={() => setShowSourceModal(false)}
+          >
+            <View style={form.sourceSheet}>
+              <Text style={form.sourceTitle}>Seleccionar imagen del logo</Text>
+              <TouchableOpacity
+                style={form.sourceAcceptBtn}
+                activeOpacity={0.8}
+                onPress={async () => {
+                  setShowSourceModal(false);
+                  const uri = await pickImage('gallery');
+                  if (uri) setIconUri(uri);
+                }}
+              >
+                <Ionicons name="images-outline" size={20} color={ADMIN_BG} />
+                <Text style={form.sourceAcceptText}>Galería</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={form.sourceAcceptBtn}
+                activeOpacity={0.8}
+                onPress={async () => {
+                  setShowSourceModal(false);
+                  const uri = await pickImage('camera');
+                  if (uri) setIconUri(uri);
+                }}
+              >
+                <Ionicons name="camera-outline" size={20} color={ADMIN_BG} />
+                <Text style={form.sourceAcceptText}>Cámara</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={form.sourceCancelBtn}
+                activeOpacity={0.8}
+                onPress={() => setShowSourceModal(false)}
+              >
+                <Text style={form.sourceCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        ) : null}
       </View>
     </Modal>
   );
@@ -285,11 +281,9 @@ const form = StyleSheet.create({
     overflow: 'hidden',
     alignSelf: 'flex-start',
   },
-  imagePickerWide: { width: '100%', alignSelf: 'stretch' },
   imagePickerTitle: { fontSize: 13, fontWeight: '600', color: '#37474F' },
   imagePickerSub: { fontSize: 11, color: '#546E7A' },
   imagePreview: { width: '100%', height: '100%', position: 'absolute' },
-  imagePreviewWide: { width: '100%', height: '100%', position: 'absolute' },
   imageOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(0,0,0,0.35)',
@@ -298,7 +292,44 @@ const form = StyleSheet.create({
     gap: 4,
   },
   imageOverlayText: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  removeImageBtn: { position: 'absolute', top: 8, right: 8, backgroundColor: '#fff', borderRadius: 11 },
+  sourceOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  sourceSheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    paddingBottom: 36,
+    gap: 12,
+  },
+  sourceTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: ADMIN_BG,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  sourceAcceptBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: '#FDC010',
+    borderRadius: 12,
+    paddingVertical: 14,
+  },
+  sourceAcceptText: { fontSize: 15, fontWeight: '700', color: '#37474F' },
+  sourceCancelBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#CFD8DC',
+    borderRadius: 12,
+    paddingVertical: 14,
+  },
+  sourceCancelText: { fontSize: 15, color: '#37474F' },
   submitBtn: {
     height: 54,
     backgroundColor: ADMIN_ACCENT,
@@ -416,12 +447,15 @@ const SORT_OPTIONS: { key: SortMode; label: string }[] = [
 
 export default function BrandsScreen() {
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const [brands, setBrands] = useState<Brand[]>([]);
   const [sortMode, setSortMode] = useState<SortMode>('az');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [formVisible, setFormVisible] = useState(false);
   const [editingBrand, setEditingBrand] = useState<Brand | null>(null);
+  const [orderDirty, setOrderDirty] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
 
   const loadBrands = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
@@ -448,6 +482,7 @@ export default function BrandsScreen() {
   const openEdit = (brand: Brand) => { setEditingBrand(brand); setFormVisible(true); };
 
   const handleSaved = (saved: Brand) => {
+    queryClient.invalidateQueries({ queryKey: ['brands'] });
     setBrands(prev => {
       const exists = prev.find(b => b._id === saved._id);
       return exists
@@ -483,10 +518,7 @@ export default function BrandsScreen() {
     const newBrands = [...brands];
     [newBrands[index - 1], newBrands[index]] = [newBrands[index], newBrands[index - 1]];
     setBrands(newBrands);
-    Promise.all([
-      brandsService.reorder(newBrands[index - 1]._id, index - 1),
-      brandsService.reorder(newBrands[index]._id, index),
-    ]).catch(() => Alert.alert('Error', 'No se pudo guardar el orden.'));
+    setOrderDirty(true);
   };
 
   const handleMoveDown = (index: number) => {
@@ -494,10 +526,20 @@ export default function BrandsScreen() {
     const newBrands = [...brands];
     [newBrands[index], newBrands[index + 1]] = [newBrands[index + 1], newBrands[index]];
     setBrands(newBrands);
-    Promise.all([
-      brandsService.reorder(newBrands[index]._id, index),
-      brandsService.reorder(newBrands[index + 1]._id, index + 1),
-    ]).catch(() => Alert.alert('Error', 'No se pudo guardar el orden.'));
+    setOrderDirty(true);
+  };
+
+  const handleSaveOrder = async () => {
+    setSavingOrder(true);
+    try {
+      await Promise.all(brands.map((b, i) => brandsService.reorder(b._id, i)));
+      queryClient.invalidateQueries({ queryKey: ['brands'] });
+      setOrderDirty(false);
+    } catch {
+      Alert.alert('Error', 'No se pudo guardar el orden.');
+    } finally {
+      setSavingOrder(false);
+    }
   };
 
   const totalProducts = brands.reduce((sum, b) => sum + (b.productCount ?? 0), 0);
@@ -572,6 +614,26 @@ export default function BrandsScreen() {
       </View>
 
       {SortBar}
+
+      {sortMode === 'custom' && orderDirty && (
+        <View style={[styles.saveOrderContainer, { bottom: insets.bottom + 16 }]}>
+          <TouchableOpacity
+            style={[styles.saveOrderBtn, savingOrder && { opacity: 0.65 }]}
+            onPress={handleSaveOrder}
+            disabled={savingOrder}
+            activeOpacity={0.8}
+          >
+            {savingOrder ? (
+              <ActivityIndicator size="small" color={ADMIN_BG} />
+            ) : (
+              <>
+                <Ionicons name="save-outline" size={20} color={ADMIN_BG} />
+                <Text style={styles.saveOrderText}>Guardar orden</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
 
       {loading ? (
         <LoadingSpinner fullscreen />
@@ -757,4 +819,21 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: 64, gap: 12, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 17, fontWeight: '700', color: '#37474F' },
   emptySubtitle: { fontSize: 14, color: '#546E7A', textAlign: 'center', lineHeight: 22 },
+
+  saveOrderContainer: { position: 'absolute', left: 16, right: 16 },
+  saveOrderBtn: {
+    backgroundColor: ADMIN_ACCENT,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    height: 54,
+    shadowColor: ADMIN_BG,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  saveOrderText: { color: ADMIN_BG, fontSize: 15, fontWeight: '800' },
 });

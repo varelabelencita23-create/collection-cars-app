@@ -9,7 +9,7 @@ export function useStore(id: string) {
   useEffect(() => {
     if (!id) return;
     storesService.getById(id)
-      .then(setStore)
+      .then(res => setStore({ ...res.store, products: res.products }))
       .catch(() => setError('No se pudo cargar la tienda.'))
       .finally(() => setLoading(false));
   }, [id]);

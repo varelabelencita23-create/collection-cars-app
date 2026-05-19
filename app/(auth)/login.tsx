@@ -1,3 +1,4 @@
+import { makeRedirectUri } from 'expo-auth-session';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -13,6 +14,7 @@ import {
   ActivityIndicator,
   Animated,
   Pressable,
+  Modal,
 } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -20,6 +22,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
+import Constants from 'expo-constants';
+import CountryPicker, { Country, CountryCode } from 'react-native-country-picker-modal';
 import { useAuth } from '../../src/hooks/useAuth';
 import { Colors } from '../../src/constants/colors';
 import { Config } from '../../src/constants/config';
@@ -32,31 +36,36 @@ const BORDER = ICON_SIZE * 0.075;
 
 type Tab = 'login' | 'register';
 
-// Inline Google G-logo using four colored quadrants
-function GoogleLogo({ size = 20 }: { size?: number }) {
-  const r = size / 2;
-  const inner = r * 0.55;
+function GoogleLogo({ size = 22 }: { size?: number }) {
+  const q = size / 2;
+  const innerR = size * 0.285;
   return (
-    <View style={{ width: size, height: size, borderRadius: r, overflow: 'hidden' }}>
-      <View style={{ position: 'absolute', top: 0, left: 0, width: r, height: r, backgroundColor: '#4285F4' }} />
-      <View style={{ position: 'absolute', top: 0, right: 0, width: r, height: r, backgroundColor: '#EA4335' }} />
-      <View style={{ position: 'absolute', bottom: 0, left: 0, width: r, height: r, backgroundColor: '#34A853' }} />
-      <View style={{ position: 'absolute', bottom: 0, right: 0, width: r, height: r, backgroundColor: '#FBBC05' }} />
-      {/* White center + G cutout */}
-      <View
-        style={{
-          position: 'absolute',
-          top: r - inner,
-          left: r - inner,
-          width: inner * 2,
-          height: inner * 2,
-          borderRadius: inner,
-          backgroundColor: '#fff',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <Text style={{ fontSize: inner * 1.1, fontWeight: '800', color: '#4285F4', lineHeight: inner * 1.3, marginTop: -1 }}>
+    <View style={{ width: size, height: size, borderRadius: q, overflow: 'hidden' }}>
+      {/* Quadrants with official Google brand colors */}
+      <View style={{ position: 'absolute', top: 0, left: 0, width: q, height: q, backgroundColor: '#4285F4' }} />
+      <View style={{ position: 'absolute', top: 0, right: 0, width: q, height: q, backgroundColor: '#EA4335' }} />
+      <View style={{ position: 'absolute', bottom: 0, left: 0, width: q, height: q, backgroundColor: '#34A853' }} />
+      <View style={{ position: 'absolute', bottom: 0, right: 0, width: q, height: q, backgroundColor: '#FBBC05' }} />
+      {/* White center with G */}
+      <View style={{
+        position: 'absolute',
+        top: q - innerR,
+        left: q - innerR,
+        width: innerR * 2,
+        height: innerR * 2,
+        borderRadius: innerR,
+        backgroundColor: '#fff',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
+        <Text style={{
+          fontSize: innerR * 1.15,
+          fontWeight: '800',
+          color: '#4285F4',
+          lineHeight: innerR * 1.4,
+          includeFontPadding: false,
+          textAlignVertical: 'center',
+        }}>
           G
         </Text>
       </View>
@@ -69,44 +78,56 @@ export default function LoginScreen() {
   const [tab, setTab] = useState<Tab>('login');
   const [toggleWidth, setToggleWidth] = useState(0);
 
-  // Animated tab indicator
   const tabAnim = useRef(new Animated.Value(0)).current;
 
-  // Login fields
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPwd, setShowLoginPwd] = useState(false);
   const [loginErrors, setLoginErrors] = useState<Record<string, string>>({});
 
-  // Register fields
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regConfirm, setRegConfirm] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [countryCode, setCountryCode] = useState<CountryCode>('AR');
+  const [callingCode, setCallingCode] = useState('54');
+  const [showCountryPicker, setShowCountryPicker] = useState(false);
   const [showRegPwd, setShowRegPwd] = useState(false);
+  const [showRegConfirm, setShowRegConfirm] = useState(false);
   const [regErrors, setRegErrors] = useState<Record<string, string>>({});
 
-  // Input focus tracking
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
-  // Button scale animations
   const ctaScale = useRef(new Animated.Value(1)).current;
   const googleScale = useRef(new Animated.Value(1)).current;
 
-  const { login, register, loginWithGoogle, isLoading, error, setError } = useAuth();
+  const { login, register, loginWithGoogle, submitPhone, dismissPendingPhone, isLoading, error, setError, pendingPhone } = useAuth();
 
-  // Google OAuth – request idToken via openid scope
+  // Phone modal state (for Google users without a saved phone)
+  const [modalPhone, setModalPhone] = useState('');
+  const [modalCountryCode, setModalCountryCode] = useState<CountryCode>('AR');
+  const [modalCallingCode, setModalCallingCode] = useState('54');
+  const [modalShowCountryPicker, setModalShowCountryPicker] = useState(false);
+  const [modalPhoneError, setModalPhoneError] = useState('');
+
   const [request, response, promptAsync] = Google.useAuthRequest({
-    clientId: Config.GOOGLE_CLIENT_ID,
-    scopes: ['openid', 'profile', 'email'],
+    webClientId: '160541207321-vnjqr8vshfvlou0k1iuqd8jj4d53qfol.apps.googleusercontent.com',
+    androidClientId: '160541207321-skrau6q8u2tdkbdenc9oovi26q601q49.apps.googleusercontent.com',
+    selectAccount: true,
+    redirectUri: makeRedirectUri({ scheme: 'collection-cars-app' }),
   });
 
   useEffect(() => {
     if (response?.type === 'success') {
-      const idToken = response.authentication?.idToken;
-      const accessToken = response.authentication?.accessToken;
-      if (idToken) loginWithGoogle(idToken);
-      else if (accessToken) loginWithGoogle(accessToken);
+      const idToken = response.authentication?.idToken ?? response.params?.id_token;
+      if (idToken) {
+        loginWithGoogle(idToken);
+      } else {
+        setError('No se recibió el token de Google. Intentá de nuevo.');
+      }
+    } else if (response?.type === 'error') {
+      setError(response.error?.message ?? 'Error al conectar con Google. Intentá de nuevo.');
     }
   }, [response]);
 
@@ -139,22 +160,47 @@ export default function LoginScreen() {
     if (!regPassword) errs.password = 'La contraseña es requerida';
     else if (regPassword.length < 6) errs.password = 'Mínimo 6 caracteres';
     if (regPassword !== regConfirm) errs.confirm = 'Las contraseñas no coinciden';
+    if (!regPhone.trim()) errs.phone = 'El teléfono es requerido';
     setRegErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
-  const handleLogin = () => { console.log('Attempting to connect to:', Config.API_BASE_URL); if (validateLogin()) login({ email: loginEmail.trim(), password: loginPassword }); };
-  const handleRegister = () => { console.log('Attempting to connect to:', Config.API_BASE_URL); if (validateRegister()) register({ name: regName.trim(), email: regEmail.trim(), password: regPassword, role: 'buyer' }); };
+  const handleLogin = () => { if (validateLogin()) login({ email: loginEmail.trim(), password: loginPassword }); };
+  const handleRegister = () => {
+    if (validateRegister()) {
+      register({
+        name: regName.trim(),
+        email: regEmail.trim(),
+        password: regPassword,
+        phone: `+${callingCode}${regPhone.trim()}`,
+        role: 'buyer',
+      });
+    }
+  };
 
   const animPress = (anim: Animated.Value) =>
     Animated.spring(anim, { toValue: 0.95, useNativeDriver: true, friction: 8 }).start();
   const animRelease = (anim: Animated.Value) =>
     Animated.spring(anim, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
 
-  const inputBorder = (field: string, hasError: boolean) => ({
-    borderColor: hasError ? Colors.error : focusedField === field ? Colors.primary : Colors.border,
-    borderWidth: focusedField === field ? 2 : 1.5,
+  // Returns dynamic border + focus shadow styles for each input
+  const inputStyle = (field: string, hasError: boolean) => ({
+    borderColor: hasError ? Colors.error : focusedField === field ? '#FDC010' : '#CFD8DC',
+    borderWidth: 1.5,
+    ...(focusedField === field && !hasError
+      ? { shadowColor: '#FDC010', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.20, shadowRadius: 6, elevation: 3 }
+      : { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 }),
   });
+
+  const iconColor = (field: string) => focusedField === field ? '#FDC010' : '#546E7A';
+
+  const handleSubmitPhone = () => {
+    if (!modalPhone.trim()) {
+      setModalPhoneError('El teléfono es requerido');
+      return;
+    }
+    submitPhone(`+${modalCallingCode}${modalPhone.trim()}`);
+  };
 
   return (
     <KeyboardAvoidingView
@@ -181,7 +227,7 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* App icon */}
+        {/* App icon + title */}
         <View style={styles.iconArea}>
           <LinearGradient
             colors={Colors.iconGradient}
@@ -193,10 +239,12 @@ export default function LoginScreen() {
               <Image source={require('../../assets/icon.png')} style={styles.iconImg} resizeMode="contain" />
             </View>
           </LinearGradient>
-          <Text style={styles.welcome}>Bienvenido</Text>
+          <Text style={styles.welcome}>
+            {tab === 'login' ? 'Bienvenido de vuelta' : 'Creá tu cuenta'}
+          </Text>
           <Text style={styles.subtitle}>
             {tab === 'login'
-              ? 'Inicia sesión para acceder a tus autos\ny mensajes guardados.'
+              ? 'Iniciá sesión para acceder a tus autos\ny favoritos guardados.'
               : 'Creá tu cuenta para empezar a\ncoleccionar Hot Wheels.'}
           </Text>
         </View>
@@ -207,7 +255,6 @@ export default function LoginScreen() {
             style={styles.togglePill}
             onLayout={e => setToggleWidth(e.nativeEvent.layout.width)}
           >
-            {/* Sliding indicator */}
             <Animated.View
               style={[
                 styles.toggleIndicator,
@@ -247,9 +294,9 @@ export default function LoginScreen() {
         {tab === 'login' ? (
           <View style={styles.form}>
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>CORREO ELECTRÓNICO</Text>
-              <View style={[styles.inputRow, inputBorder('loginEmail', !!loginErrors.email)]}>
-                <Ionicons name="mail-outline" size={18} color={focusedField === 'loginEmail' ? Colors.primary : Colors.textLight} style={styles.inputIcon} />
+              <Text style={styles.fieldLabel}>Correo electrónico</Text>
+              <View style={[styles.inputRow, inputStyle('loginEmail', !!loginErrors.email)]}>
+                <Ionicons name="mail-outline" size={18} color={iconColor('loginEmail')} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   placeholder="nombre@ejemplo.com"
@@ -267,12 +314,9 @@ export default function LoginScreen() {
             </View>
 
             <View style={styles.fieldGroup}>
-              <View style={styles.pwdLabelRow}>
-                <Text style={styles.fieldLabel}>CONTRASEÑA</Text>
-                <TouchableOpacity><Text style={styles.forgotText}>¿Olvidó su contraseña?</Text></TouchableOpacity>
-              </View>
-              <View style={[styles.inputRow, inputBorder('loginPwd', !!loginErrors.password)]}>
-                <Ionicons name="lock-closed-outline" size={18} color={focusedField === 'loginPwd' ? Colors.primary : Colors.textLight} style={styles.inputIcon} />
+              <Text style={styles.fieldLabel}>Contraseña</Text>
+              <View style={[styles.inputRow, inputStyle('loginPwd', !!loginErrors.password)]}>
+                <Ionicons name="lock-closed-outline" size={18} color={iconColor('loginPwd')} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   placeholder="••••••••"
@@ -283,8 +327,16 @@ export default function LoginScreen() {
                   onFocus={() => setFocusedField('loginPwd')}
                   onBlur={() => setFocusedField(null)}
                 />
-                <TouchableOpacity onPress={() => setShowLoginPwd(p => !p)} style={styles.eyeBtn}>
-                  <Ionicons name={showLoginPwd ? 'eye-off-outline' : 'eye-outline'} size={20} color={Colors.textLight} />
+                <TouchableOpacity
+                  onPress={() => setShowLoginPwd(p => !p)}
+                  style={styles.eyeBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons
+                    name={showLoginPwd ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color="#546E7A"
+                  />
                 </TouchableOpacity>
               </View>
               {loginErrors.password ? <Text style={styles.fieldError}>{loginErrors.password}</Text> : null}
@@ -300,8 +352,8 @@ export default function LoginScreen() {
                 android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
               >
                 {isLoading
-                  ? <ActivityIndicator color={Colors.textPrimary} />
-                  : <Text style={styles.ctaText}>Iniciar Sesión</Text>}
+                  ? <ActivityIndicator color="#37474F" />
+                  : <Text style={styles.ctaText}>INICIAR SESIÓN</Text>}
               </Pressable>
             </Animated.View>
           </View>
@@ -309,9 +361,9 @@ export default function LoginScreen() {
           /* ── REGISTER FORM ── */
           <View style={styles.form}>
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>NOMBRE COMPLETO</Text>
-              <View style={[styles.inputRow, inputBorder('regName', !!regErrors.name)]}>
-                <Ionicons name="person-outline" size={18} color={focusedField === 'regName' ? Colors.primary : Colors.textLight} style={styles.inputIcon} />
+              <Text style={styles.fieldLabel}>Nombre completo</Text>
+              <View style={[styles.inputRow, inputStyle('regName', !!regErrors.name)]}>
+                <Ionicons name="person-outline" size={18} color={iconColor('regName')} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   placeholder="Tu nombre"
@@ -327,9 +379,9 @@ export default function LoginScreen() {
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>CORREO ELECTRÓNICO</Text>
-              <View style={[styles.inputRow, inputBorder('regEmail', !!regErrors.email)]}>
-                <Ionicons name="mail-outline" size={18} color={focusedField === 'regEmail' ? Colors.primary : Colors.textLight} style={styles.inputIcon} />
+              <Text style={styles.fieldLabel}>Correo electrónico</Text>
+              <View style={[styles.inputRow, inputStyle('regEmail', !!regErrors.email)]}>
+                <Ionicons name="mail-outline" size={18} color={iconColor('regEmail')} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   placeholder="nombre@ejemplo.com"
@@ -346,9 +398,9 @@ export default function LoginScreen() {
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>CONTRASEÑA</Text>
-              <View style={[styles.inputRow, inputBorder('regPwd', !!regErrors.password)]}>
-                <Ionicons name="lock-closed-outline" size={18} color={focusedField === 'regPwd' ? Colors.primary : Colors.textLight} style={styles.inputIcon} />
+              <Text style={styles.fieldLabel}>Contraseña</Text>
+              <View style={[styles.inputRow, inputStyle('regPwd', !!regErrors.password)]}>
+                <Ionicons name="lock-closed-outline" size={18} color={iconColor('regPwd')} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   placeholder="Mínimo 6 caracteres"
@@ -359,29 +411,90 @@ export default function LoginScreen() {
                   onFocus={() => setFocusedField('regPwd')}
                   onBlur={() => setFocusedField(null)}
                 />
-                <TouchableOpacity onPress={() => setShowRegPwd(p => !p)} style={styles.eyeBtn}>
-                  <Ionicons name={showRegPwd ? 'eye-off-outline' : 'eye-outline'} size={20} color={Colors.textLight} />
+                <TouchableOpacity
+                  onPress={() => setShowRegPwd(p => !p)}
+                  style={styles.eyeBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons
+                    name={showRegPwd ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color="#546E7A"
+                  />
                 </TouchableOpacity>
               </View>
               {regErrors.password ? <Text style={styles.fieldError}>{regErrors.password}</Text> : null}
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>REPETIR CONTRASEÑA</Text>
-              <View style={[styles.inputRow, inputBorder('regConfirm', !!regErrors.confirm)]}>
-                <Ionicons name="lock-closed-outline" size={18} color={focusedField === 'regConfirm' ? Colors.primary : Colors.textLight} style={styles.inputIcon} />
+              <Text style={styles.fieldLabel}>Repetir contraseña</Text>
+              <View style={[styles.inputRow, inputStyle('regConfirm', !!regErrors.confirm)]}>
+                <Ionicons name="lock-closed-outline" size={18} color={iconColor('regConfirm')} style={styles.inputIcon} />
                 <TextInput
                   style={styles.input}
                   placeholder="••••••••"
                   placeholderTextColor={Colors.textLight}
-                  secureTextEntry
+                  secureTextEntry={!showRegConfirm}
                   value={regConfirm}
                   onChangeText={t => { setRegConfirm(t); setRegErrors(p => ({ ...p, confirm: '' })); }}
                   onFocus={() => setFocusedField('regConfirm')}
                   onBlur={() => setFocusedField(null)}
                 />
+                <TouchableOpacity
+                  onPress={() => setShowRegConfirm(p => !p)}
+                  style={styles.eyeBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons
+                    name={showRegConfirm ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color="#546E7A"
+                  />
+                </TouchableOpacity>
               </View>
               {regErrors.confirm ? <Text style={styles.fieldError}>{regErrors.confirm}</Text> : null}
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Número de teléfono *</Text>
+              <View style={[styles.phoneRow, !!regErrors.phone && styles.phoneRowError, focusedField === 'regPhone' && !regErrors.phone && styles.phoneRowFocused]}>
+                <TouchableOpacity
+                  style={styles.countryBtn}
+                  onPress={() => setShowCountryPicker(true)}
+                  activeOpacity={0.75}
+                >
+                  <CountryPicker
+                    countryCode={countryCode}
+                    withFlag
+                    withCallingCode
+                    withFilter
+                    withAlphaFilter
+                    withEmoji
+                    withModal
+                    onSelect={(country: Country) => {
+                      setCountryCode(country.cca2);
+                      setCallingCode(country.callingCode?.[0] ?? '');
+                      setRegErrors(p => ({ ...p, phone: '' }));
+                    }}
+                    visible={showCountryPicker}
+                    onClose={() => setShowCountryPicker(false)}
+                    containerButtonStyle={styles.countryPickerContainer}
+                  />
+                  <Text style={styles.callingCodeText}>+{callingCode}</Text>
+                </TouchableOpacity>
+                <View style={styles.phoneDivider} />
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder="Número de teléfono"
+                  placeholderTextColor={Colors.textLight}
+                  keyboardType="phone-pad"
+                  value={regPhone}
+                  onChangeText={t => { setRegPhone(t); setRegErrors(p => ({ ...p, phone: '' })); }}
+                  onFocus={() => setFocusedField('regPhone')}
+                  onBlur={() => setFocusedField(null)}
+                />
+              </View>
+              {regErrors.phone ? <Text style={styles.fieldError}>{regErrors.phone}</Text> : null}
             </View>
 
             <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
@@ -394,8 +507,8 @@ export default function LoginScreen() {
                 android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
               >
                 {isLoading
-                  ? <ActivityIndicator color={Colors.textPrimary} />
-                  : <Text style={styles.ctaText}>Crear Cuenta</Text>}
+                  ? <ActivityIndicator color="#37474F" />
+                  : <Text style={styles.ctaText}>CREAR CUENTA</Text>}
               </Pressable>
             </Animated.View>
           </View>
@@ -423,6 +536,95 @@ export default function LoginScreen() {
           </Pressable>
         </Animated.View>
       </ScrollView>
+
+      {/* Phone setup modal for Google users without a saved phone number */}
+      <Modal
+        visible={pendingPhone}
+        transparent
+        animationType="fade"
+        onRequestClose={dismissPendingPhone}
+        statusBarTranslucent
+      >
+        <KeyboardAvoidingView
+          style={styles.modalOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>¡Casi listo!</Text>
+            <Text style={styles.modalSubtitle}>
+              Ingresá tu número de teléfono para completar tu cuenta de Google.
+            </Text>
+
+            {error ? (
+              <View style={[styles.serverError, { marginBottom: 0 }]}>
+                <Ionicons name="alert-circle-outline" size={15} color={Colors.error} />
+                <Text style={styles.serverErrorText}>{error}</Text>
+              </View>
+            ) : null}
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Número de teléfono</Text>
+              <View style={[
+                styles.phoneRow,
+                !!modalPhoneError && styles.phoneRowError,
+                focusedField === 'modalPhone' && !modalPhoneError && styles.phoneRowFocused,
+              ]}>
+                <TouchableOpacity
+                  style={styles.countryBtn}
+                  onPress={() => setModalShowCountryPicker(true)}
+                  activeOpacity={0.75}
+                >
+                  <CountryPicker
+                    countryCode={modalCountryCode}
+                    withFlag
+                    withCallingCode
+                    withFilter
+                    withAlphaFilter
+                    withEmoji
+                    withModal
+                    onSelect={(country: Country) => {
+                      setModalCountryCode(country.cca2);
+                      setModalCallingCode(country.callingCode?.[0] ?? '');
+                      setModalPhoneError('');
+                    }}
+                    visible={modalShowCountryPicker}
+                    onClose={() => setModalShowCountryPicker(false)}
+                    containerButtonStyle={styles.countryPickerContainer}
+                  />
+                  <Text style={styles.callingCodeText}>+{modalCallingCode}</Text>
+                </TouchableOpacity>
+                <View style={styles.phoneDivider} />
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  placeholder="Número de teléfono"
+                  placeholderTextColor={Colors.textLight}
+                  keyboardType="phone-pad"
+                  value={modalPhone}
+                  onChangeText={t => { setModalPhone(t); setModalPhoneError(''); }}
+                  onFocus={() => setFocusedField('modalPhone')}
+                  onBlur={() => setFocusedField(null)}
+                />
+              </View>
+              {modalPhoneError ? <Text style={styles.fieldError}>{modalPhoneError}</Text> : null}
+            </View>
+
+            <Pressable
+              style={[styles.ctaBtn, isLoading && { opacity: 0.75 }]}
+              onPress={handleSubmitPhone}
+              disabled={isLoading}
+              android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
+            >
+              {isLoading
+                ? <ActivityIndicator color="#37474F" />
+                : <Text style={styles.ctaText}>GUARDAR TELÉFONO</Text>}
+            </Pressable>
+
+            <TouchableOpacity onPress={dismissPendingPhone} style={styles.skipBtn}>
+              <Text style={styles.skipText}>Omitir por ahora</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -455,7 +657,7 @@ const styles = StyleSheet.create({
   scroll: {
     paddingHorizontal: Math.max(width * 0.06, 20),
     paddingTop: 28,
-    gap: 22,
+    gap: 24,
   },
   iconArea: {
     alignItems: 'center',
@@ -479,15 +681,16 @@ const styles = StyleSheet.create({
     height: '90%',
   },
   welcome: {
-    fontSize: Math.min(width * 0.064, 24),
-    fontWeight: '800',
-    color: Colors.textPrimary,
+    fontSize: Math.min(width * 0.068, 26),
+    fontWeight: '700',
+    color: '#37474F',
+    letterSpacing: 0.2,
   },
   subtitle: {
-    fontSize: Math.min(width * 0.035, 13),
-    color: Colors.textSecondary,
+    fontSize: 14,
+    color: '#546E7A',
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: 21,
   },
   toggleContainer: {
     alignItems: 'center',
@@ -542,27 +745,18 @@ const styles = StyleSheet.create({
   form: { gap: 16 },
   fieldGroup: { gap: 6 },
   fieldLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    letterSpacing: 0.8,
-  },
-  pwdLabelRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  forgotText: {
-    fontSize: 12,
-    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#37474F',
+    letterSpacing: 0.2,
   },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: Colors.border,
+    borderColor: '#CFD8DC',
     height: 52,
     paddingRight: 12,
   },
@@ -575,31 +769,36 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     paddingVertical: 0,
   },
-  eyeBtn: { paddingLeft: 8 },
+  eyeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   fieldError: {
     fontSize: 12,
     color: Colors.error,
     marginTop: 2,
   },
   ctaBtn: {
-    height: 54,
-    backgroundColor: Colors.primary,
-    borderRadius: 14,
+    backgroundColor: '#FDC010',
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
-    shadowColor: Colors.primary,
+    paddingVertical: 15,
+    shadowColor: '#FDC010',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 10,
-    elevation: 4,
+    elevation: 5,
     overflow: 'hidden',
   },
   ctaText: {
     fontSize: 16,
-    fontWeight: '800',
-    color: Colors.textPrimary,
-    letterSpacing: 0.3,
+    fontWeight: '700',
+    color: '#37474F',
+    letterSpacing: 0.8,
   },
   dividerRow: {
     flexDirection: 'row',
@@ -638,5 +837,84 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#3c4043',
+  },
+  phoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#CFD8DC',
+    height: 52,
+    overflow: 'hidden',
+  },
+  phoneRowError: { borderColor: Colors.error },
+  phoneRowFocused: {
+    borderColor: '#FDC010',
+    borderWidth: 1.5,
+    shadowColor: '#FDC010',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.20,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  countryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    gap: 4,
+    height: '100%',
+  },
+  countryPickerContainer: {
+    justifyContent: 'center',
+  },
+  callingCodeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#37474F',
+  },
+  phoneDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: '#CFD8DC',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    width: '100%',
+    gap: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#37474F',
+    textAlign: 'center',
+  },
+  modalSubtitle: {
+    fontSize: 14,
+    color: '#546E7A',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  skipBtn: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  skipText: {
+    fontSize: 13,
+    color: '#90A4AE',
   },
 });

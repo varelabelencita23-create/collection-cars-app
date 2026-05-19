@@ -1,9 +1,10 @@
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FavoritesContext } from '../../src/context/FavoritesContext';
-import { useFavorites } from '../../src/hooks/useFavorites';
+import { sellerService } from '../../src/services/seller.service';
+
 
 const ADMIN_BG = '#37474F';
 const ADMIN_ACCENT = '#FDC010';
@@ -29,11 +30,17 @@ function TabIcon({
 
 export default function AdminLayout() {
   const insets = useSafeAreaInsets();
-  const favHook = useFavorites();
+
+  const { data: requestsData = [] } = useQuery({
+    queryKey: ['sellerRequests'],
+    queryFn: sellerService.getRequests,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  });
+  const pendingCount = (requestsData as any[]).filter(r => r.status === 'pending').length;
 
   return (
-    <FavoritesContext.Provider value={favHook}>
-      <Tabs
+    <Tabs
         screenOptions={{
           headerShown: false,
           tabBarStyle: {
@@ -100,12 +107,16 @@ export default function AdminLayout() {
             tabBarIcon: ({ focused }) => (
               <TabIcon name="person" outline="person-outline" focused={focused} />
             ),
+            tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
+            tabBarBadgeStyle: { backgroundColor: '#E53935', fontSize: 10 },
           }}
         />
         <Tabs.Screen name="requests" options={{ href: null }} />
         <Tabs.Screen name="brands" options={{ href: null }} />
         <Tabs.Screen name="offers" options={{ href: null }} />
+        <Tabs.Screen name="stores" options={{ href: null }} />
+        <Tabs.Screen name="users" options={{ href: null }} />
+
       </Tabs>
-    </FavoritesContext.Provider>
   );
 }

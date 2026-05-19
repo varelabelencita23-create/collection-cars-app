@@ -30,9 +30,9 @@ export function BrandIcon({ brand, onPress, isSelected = false, size = 58 }: Bra
           isSelected && styles.circleSelected,
         ]}
       >
-        {brand.logo ? (
+        {brand.iconUrl ? (
           <Image
-            source={{ uri: brand.logo }}
+            source={{ uri: brand.iconUrl }}
             style={{ width: size * 0.6, height: size * 0.6 }}
             resizeMode="contain"
           />

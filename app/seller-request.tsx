@@ -21,22 +21,26 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSellerRequest, SellerRequestFormData } from '../src/hooks/useSellerRequest';
+import { useAuthStore } from '../src/store/authStore';
+import { Colors } from '../src/constants/colors';
 
 const { width } = Dimensions.get('window');
 
-// ── Palette ──────────────────────────────────────────────────────────────────
-const DARK        = '#1A1A2E';
-const DARK_CARD   = '#252545';
-const DARK_INPUT  = '#1E1E3A';
-const ACCENT      = '#FFB800';
-const BORDER      = 'rgba(255,255,255,0.12)';
-const TEXT        = '#FFFFFF';
-const TEXT_SEC    = 'rgba(255,255,255,0.60)';
-const TEXT_HINT   = 'rgba(255,255,255,0.30)';
-const SUCCESS_BG  = 'rgba(76,175,80,0.15)';
-const SUCCESS_CLR = '#66BB6A';
-const ERROR_BG    = 'rgba(239,83,80,0.15)';
-const ERROR_CLR   = '#EF5350';
+// ── Palette (light mode — project palette) ────────────────────────────────────
+const HDR_BG      = Colors.headerBg;          // #37474F
+const DARK        = HDR_BG;
+const BG          = Colors.background;        // #F5F5F5
+const CARD        = Colors.surface;           // #FFFFFF
+const INPUT_BG    = Colors.surfaceElevated;   // #F8F9FA
+const ACCENT      = Colors.accent;            // #FDC010
+const BORDER      = Colors.border;            // #CFD8DC
+const TEXT        = Colors.textPrimary;       // #37474F
+const TEXT_SEC    = Colors.textSecondary;     // #546E7A
+const TEXT_HINT   = Colors.textLight;         // #90A4AE
+const SUCCESS_BG  = '#E8F5E9';
+const SUCCESS_CLR = Colors.success;           // #43A047
+const ERROR_BG    = '#FFEBEE';
+const ERROR_CLR   = Colors.error;             // #E53935
 
 // ── PhotoSlot ─────────────────────────────────────────────────────────────────
 interface PhotoSlotProps {
@@ -103,7 +107,11 @@ function SocialInput({ icon, placeholder, value, onChangeText, focused, onFocus,
 export default function SellerRequestScreen() {
   const insets = useSafeAreaInsets();
   const { submit, loading, error, success } = useSellerRequest();
+  const { user } = useAuthStore();
   const submitScale = useRef(new Animated.Value(1)).current;
+
+  const hasPendingRequest = user?.sellerStatus === 'pending';
+  const isApproved = user?.sellerStatus === 'approved';
 
   // Text fields
   const [businessName, setBusinessName]   = useState('');
@@ -203,7 +211,7 @@ export default function SellerRequestScreen() {
       style={[styles.container, { paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <StatusBar backgroundColor={DARK} barStyle="light-content" />
+      <StatusBar backgroundColor={HDR_BG} barStyle="light-content" />
 
       {/* Header */}
       <View style={styles.header}>
@@ -219,6 +227,23 @@ export default function SellerRequestScreen() {
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
         keyboardShouldPersistTaps="handled"
       >
+        {/* Pending status banner */}
+        {hasPendingRequest ? (
+          <View style={styles.pendingBanner}>
+            <Ionicons name="time-outline" size={18} color="#D97706" />
+            <Text style={styles.pendingBannerText}>
+              Ya enviaste una solicitud. Está siendo revisada por el equipo.
+            </Text>
+          </View>
+        ) : isApproved ? (
+          <View style={[styles.pendingBanner, { borderLeftColor: SUCCESS_CLR, backgroundColor: SUCCESS_BG }]}>
+            <Ionicons name="checkmark-circle-outline" size={18} color={SUCCESS_CLR} />
+            <Text style={[styles.pendingBannerText, { color: SUCCESS_CLR }]}>
+              Tu solicitud fue aprobada. Ya sos vendedor.
+            </Text>
+          </View>
+        ) : null}
+
         {/* Info card */}
         <View style={styles.infoCard}>
           <View style={styles.infoHeader}>
@@ -439,11 +464,11 @@ export default function SellerRequestScreen() {
         {/* ── Submit ───────────────────────────────────────────────────── */}
         <Animated.View style={{ transform: [{ scale: submitScale }] }}>
           <Pressable
-            style={[styles.submitBtn, (loading || success) && styles.submitDisabled]}
+            style={[styles.submitBtn, (loading || success || hasPendingRequest || isApproved) && styles.submitDisabled]}
             onPress={handleSubmit}
             onPressIn={pressIn}
             onPressOut={pressOut}
-            disabled={loading || success}
+            disabled={loading || success || hasPendingRequest || isApproved}
             android_ripple={{ color: 'rgba(0,0,0,0.15)', borderless: false }}
           >
             {loading ? (
@@ -468,21 +493,20 @@ export default function SellerRequestScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: DARK },
+  container: { flex: 1, backgroundColor: BG },
 
   header: {
-    backgroundColor: DARK,
+    backgroundColor: HDR_BG,
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 14,
     paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: BORDER,
+    borderBottomWidth: 0,
   },
   backBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   headerTitle: {
     flex: 1,
-    color: TEXT,
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
     textAlign: 'center',
@@ -492,12 +516,17 @@ const styles = StyleSheet.create({
 
   // Info card
   infoCard: {
-    backgroundColor: DARK_CARD,
+    backgroundColor: CARD,
     borderRadius: 14,
     padding: 16,
     gap: 10,
     borderWidth: 1,
-    borderColor: `${ACCENT}40`,
+    borderColor: `${ACCENT}60`,
+    shadowColor: HDR_BG,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
   infoHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 2 },
   infoBadge: {
@@ -528,7 +557,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '600', color: TEXT_SEC },
   input: {
     height: 50,
-    backgroundColor: DARK_INPUT,
+    backgroundColor: INPUT_BG,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: BORDER,
@@ -545,7 +574,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 50,
-    backgroundColor: DARK_INPUT,
+    backgroundColor: INPUT_BG,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: BORDER,
@@ -558,7 +587,7 @@ const styles = StyleSheet.create({
   // Photo slots
   productPhotosRow: { flexDirection: 'row', gap: 12 },
   photoSlot: {
-    backgroundColor: DARK_CARD,
+    backgroundColor: CARD,
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: BORDER,
@@ -576,7 +605,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 14,
-    backgroundColor: `${ACCENT}18`,
+    backgroundColor: `${ACCENT}22`,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -594,7 +623,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  photoChangeBadgeText: { fontSize: 11, fontWeight: '700', color: DARK },
+  photoChangeBadgeText: { fontSize: 11, fontWeight: '700', color: HDR_BG },
+
+  // Pending banner
+  pendingBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#FEF3C7',
+    borderRadius: 10,
+    padding: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: '#D97706',
+  },
+  pendingBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#92400E',
+    fontWeight: '600',
+    lineHeight: 18,
+  },
 
   // Error / success
   errorBox: {
@@ -630,13 +678,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     overflow: 'hidden',
-    shadowColor: ACCENT,
+    shadowColor: HDR_BG,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 4,
     marginTop: 4,
   },
   submitDisabled: { opacity: 0.60 },
-  submitText: { color: DARK, fontSize: 16, fontWeight: '800' },
+  submitText: { color: HDR_BG, fontSize: 16, fontWeight: '800' },
 });

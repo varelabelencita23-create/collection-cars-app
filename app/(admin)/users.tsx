@@ -17,8 +17,8 @@ import { useFocusEffect } from 'expo-router';
 import { Colors } from '../../src/constants/colors';
 import { usersService, AdminSeller } from '../../src/services/users.service';
 
-const ADMIN_BG = '#37474F';
-const ADMIN_ACCENT = '#FDC010';
+const ADMIN_BG = Colors.tabBarBg;
+const ADMIN_ACCENT = Colors.accent;
 const ACTIVE_COLOR = '#2E7D32';
 const PAUSED_COLOR = '#E65100';
 const SUSPENDED_COLOR = '#C62828';

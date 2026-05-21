@@ -80,9 +80,12 @@ function StoreEditModal({
 
   const handleSave = async () => {
     if (!storeName.trim()) { setError('El nombre de la tienda es obligatorio.'); return; }
-    if (whatsapp.trim() && !/^\+?[\d\s\-()\\.]{7,20}$/.test(whatsapp.trim())) {
-      setError('Ingresá un número de WhatsApp válido (ej. +593 99 999 9999).');
-      return;
+    if (whatsapp.trim()) {
+      const digits = whatsapp.replace(/\D/g, '');
+      if (digits.length < 7 || digits.length > 15) {
+        setError('Ingresá un número de WhatsApp válido (ej. +593 99 999 9999).');
+        return;
+      }
     }
     setError(null);
     setSaving(true);
@@ -345,7 +348,11 @@ function ProfileEditModal({
 
   const handleSave = async () => {
     if (!name.trim()) { setStatus({ type: 'error', msg: 'El nombre no puede estar vacío.' }); return; }
-    if (!whatsapp.trim()) { setStatus({ type: 'error', msg: 'El número de WhatsApp no puede estar vacío.' }); return; }
+    const waDigits = whatsapp.replace(/\D/g, '');
+    if (!waDigits || waDigits.length < 7 || waDigits.length > 15) {
+      setStatus({ type: 'error', msg: 'Ingresá un número de WhatsApp válido (ej. +593 99 999 9999).' });
+      return;
+    }
 
     setStatus(null);
     setSaving(true);
@@ -586,7 +593,7 @@ const pm = StyleSheet.create({
   sourceTitle: { fontSize: 15, fontWeight: '700', color: Colors.primaryDark, textAlign: 'center', marginBottom: 4 },
   sourceAcceptBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    backgroundColor: '#FDC010', borderRadius: 12, paddingVertical: 14,
+    backgroundColor: Colors.accent, borderRadius: 12, paddingVertical: 14,
   },
   sourceAcceptText: { fontSize: 15, fontWeight: '700', color: Colors.primaryDark },
   sourceCancelBtn: {

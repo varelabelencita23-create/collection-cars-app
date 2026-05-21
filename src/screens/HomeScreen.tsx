@@ -28,6 +28,7 @@ import { useBrands } from '../hooks/useBrands';
 import { useAuthStore } from '../store/authStore';
 import { FavoritesContext } from '../context/FavoritesContext';
 import { SearchBar } from '../components/ui/SearchBar';
+import { GlobalHeader } from '../components/ui/GlobalHeader';
 import { SectionTitle } from '../components/ui/SectionTitle';
 import { ProductCard } from '../components/product/ProductCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -36,7 +37,7 @@ import { storesService, Store } from '../services/stores.service';
 
 const { width } = Dimensions.get('window');
 const SPACING = 16;
-const BANNER_HEIGHT = 180;
+const BANNER_HEIGHT = 196;
 const FILTER_ALL = 'all';
 
 function getStoreRoute(storeId: string): string {
@@ -140,11 +141,11 @@ function StoryViewer({
           }}
           activeOpacity={0.85}
         >
-          <Ionicons name="storefront-outline" size={16} color="#37474F" />
+          <Ionicons name="storefront-outline" size={16} color={Colors.textPrimary} />
           <Text style={sv.storeBtnText}>
             {item.linkedStoreId.storeInfo?.storeName ?? 'Ver tienda'}
           </Text>
-          <Ionicons name="arrow-forward" size={14} color="#37474F" />
+          <Ionicons name="arrow-forward" size={14} color={Colors.textPrimary} />
         </TouchableOpacity>
       ) : null}
     </View>
@@ -188,11 +189,11 @@ const sv = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#FDC010',
+    backgroundColor: Colors.accent,
     borderRadius: 14,
     paddingVertical: 14,
   },
-  storeBtnText: { fontSize: 15, fontWeight: '700', color: '#37474F' },
+  storeBtnText: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
 });
 
 // ─── Store Promo Viewer ────────────────────────────────────────────────────────
@@ -264,9 +265,9 @@ function StorePromoViewer({
             }}
             activeOpacity={0.85}
           >
-            <Ionicons name="storefront-outline" size={16} color="#37474F" />
+            <Ionicons name="storefront-outline" size={16} color={Colors.textPrimary} />
             <Text style={spv.storeBtnText}>Ver tienda</Text>
-            <Ionicons name="arrow-forward" size={14} color="#37474F" />
+            <Ionicons name="arrow-forward" size={14} color={Colors.textPrimary} />
           </TouchableOpacity>
         </View>
       ) : null}
@@ -297,9 +298,9 @@ const spv = StyleSheet.create({
   },
   storeBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 8, backgroundColor: '#FDC010', borderRadius: 14, paddingVertical: 14,
+    gap: 8, backgroundColor: Colors.accent, borderRadius: 14, paddingVertical: 14,
   },
-  storeBtnText: { fontSize: 15, fontWeight: '700', color: '#37474F' },
+  storeBtnText: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -406,7 +407,9 @@ export default function HomeScreen({ profileRoute }: Props) {
   const stores = allStores.slice(0, 50);
   const promoStores = stores.filter(s => s.hasActivePromo && s.storeInfo?.promoImage);
 
-  const brandList = Array.isArray(brands) ? brands : [];
+  const brandList = Array.isArray(brands)
+    ? [...brands].sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
+    : [];
   const rawProducts = Array.isArray(products) ? products : [];
   const filterBrands = [{ _id: FILTER_ALL, name: 'Todos', iconUrl: undefined }, ...brandList];
   const hasActiveSearch = !!search.trim();
@@ -549,23 +552,22 @@ export default function HomeScreen({ profileRoute }: Props) {
           <Text style={styles.exploreTitle}>Explorar</Text>
           <Text style={styles.exploreSubtitle}>Filtra por marca, colección y más</Text>
         </View>
-        <TouchableOpacity
-          style={[styles.filterIconBtn, hasActiveFilters && styles.filterIconBtnActive]}
-          onPress={openFilterModal}
-          activeOpacity={0.75}
-        >
-          <Ionicons name="options-outline" size={18} color={hasActiveFilters ? Colors.primary : Colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
-      <View style={styles.filtersBrandRow}>
-        <TouchableOpacity
-          onPress={() => setBrandsModalVisible(true)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          activeOpacity={0.7}
-          style={styles.verTodosBtn}
-        >
-          <Text style={styles.verTodosText}>Ver todos →</Text>
-        </TouchableOpacity>
+        <View style={styles.exploreActions}>
+          <TouchableOpacity
+            onPress={() => setBrandsModalVisible(true)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.verTodosText}>Ver todos</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.filterIconBtn, hasActiveFilters && styles.filterIconBtnActive]}
+            onPress={openFilterModal}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="options-outline" size={18} color={hasActiveFilters ? Colors.primary : Colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
       </View>
       <ScrollView
         horizontal
@@ -583,14 +585,14 @@ export default function HomeScreen({ profileRoute }: Props) {
             onPress={() => handleBrandSelect(b._id)}
             activeOpacity={0.75}
           >
-            {b._id !== FILTER_ALL && (
-              b.iconUrl ? (
-                <Image source={{ uri: b.iconUrl }} style={styles.chipLogo} resizeMode="contain" />
-              ) : (
-                <View style={styles.chipLogoFallback}>
-                  <Ionicons name="car-outline" size={14} color={Colors.textPrimary} />
-                </View>
-              )
+            {b._id === FILTER_ALL ? (
+              <Ionicons name="apps-outline" size={16} color={selectedBrand === b._id ? '#fff' : Colors.textPrimary} />
+            ) : b.iconUrl ? (
+              <Image source={{ uri: b.iconUrl }} style={styles.chipLogo} resizeMode="contain" />
+            ) : (
+              <View style={styles.chipLogoFallback}>
+                <Ionicons name="car-outline" size={13} color={selectedBrand === b._id ? '#fff' : Colors.textPrimary} />
+              </View>
             )}
             <Text style={[styles.chipText, selectedBrand === b._id && styles.chipTextActive]}>
               {b.name}
@@ -599,7 +601,7 @@ export default function HomeScreen({ profileRoute }: Props) {
         ))}
       </ScrollView>
 
-      {/* Tiendas Destacadas — story circles */}
+      {/* Tiendas Destacadas — premium large cards */}
       {bannersLoading ? (
         <View style={styles.section}>
           <SectionTitle>Tiendas Destacadas</SectionTitle>
@@ -607,60 +609,59 @@ export default function HomeScreen({ profileRoute }: Props) {
         </View>
       ) : storePromos.length > 0 ? (
         <View style={styles.section}>
-          <View style={styles.sectionHeaderRow}>
-            <SectionTitle>Tiendas Destacadas</SectionTitle>
-            <TouchableOpacity hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={styles.verTodosText}>Ver todos</Text>
-            </TouchableOpacity>
-          </View>
+          <SectionTitle>Tiendas Destacadas</SectionTitle>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.featuredStoresScroll}
           >
-            {storePromos.map((promo, i) => {
-              const storeName = promo.linkedStoreId?.storeInfo?.storeName ?? 'Tienda';
-              return (
-                <TouchableOpacity
-                  key={promo._id}
-                  onPress={() => {
-                    if (promo.linkedStoreId?._id) {
-                      router.push(getStoreRoute(promo.linkedStoreId._id) as any);
-                    } else {
-                      setStoryItems(storePromos);
-                      setStoryIndex(i);
-                      setStoryVisible(true);
-                    }
-                  }}
-                  activeOpacity={0.88}
-                  style={styles.featuredCard}
+            {storePromos.map((promo, i) => (
+              <TouchableOpacity
+                key={promo._id}
+                style={styles.featuredCard}
+                onPress={() => {
+                  setStoryItems(storePromos);
+                  setStoryIndex(i);
+                  setStoryVisible(true);
+                }}
+                activeOpacity={0.88}
+              >
+                <Image
+                  source={{ uri: promo.imageUrl }}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                />
+                <View style={styles.featuredAvatar}>
+                  {(promo.linkedStoreId as any)?.avatar ? (
+                    <Image
+                      source={{ uri: (promo.linkedStoreId as any).avatar }}
+                      style={styles.featuredAvatarImg}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Ionicons name="storefront-outline" size={15} color="rgba(255,255,255,0.75)" />
+                  )}
+                </View>
+                <LinearGradient
+                  colors={['transparent', 'rgba(0,0,0,0.78)']}
+                  style={styles.featuredGradient}
                 >
-                  <Image source={{ uri: promo.imageUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                  <LinearGradient
-                    colors={['transparent', 'rgba(0,0,0,0.72)']}
-                    style={StyleSheet.absoluteFill}
-                  />
-                  {/* Small avatar top-left */}
-                  <View style={styles.featuredAvatar}>
-                    <Image source={{ uri: promo.imageUrl }} style={styles.featuredAvatarImg} resizeMode="cover" />
+                  <Text style={styles.featuredCatLabel}>Tiendas</Text>
+                  <Text style={styles.featuredStoreName} numberOfLines={2}>
+                    {promo.linkedStoreId?.storeInfo?.storeName ?? 'Tienda'}
+                  </Text>
+                  <View style={styles.featuredBadge}>
+                    <Text style={styles.featuredBadgeText}>Oficial</Text>
+                    <Ionicons name="checkmark-circle" size={13} color="#2196F3" />
                   </View>
-                  {/* Bottom info */}
-                  <View style={styles.featuredBottom}>
-                    <Text style={styles.featuredCatLabel}>Tiendas</Text>
-                    <Text style={styles.featuredStoreName} numberOfLines={1}>{storeName}</Text>
-                    <View style={styles.featuredBadge}>
-                      <Ionicons name="checkmark-circle" size={12} color="#fff" />
-                      <Text style={styles.featuredBadgeText}>Official</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
+                </LinearGradient>
+              </TouchableOpacity>
+            ))}
           </ScrollView>
         </View>
       ) : null}
 
-      {/* Tiendas — solo tiendas con imagen promocional activa */}
+      {/* Tiendas — premium large cards */}
       {storesLoading ? (
         <View style={styles.section}>
           <SectionTitle>Tiendas</SectionTitle>
@@ -677,33 +678,43 @@ export default function HomeScreen({ profileRoute }: Props) {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.storePromoScroll}
+            contentContainerStyle={styles.featuredStoresScroll}
           >
             {promoStores.map((store, i) => (
               <TouchableOpacity
                 key={store._id}
-                style={styles.storePromoItem}
+                style={styles.featuredCard}
                 onPress={() => {
                   setStorePromoIndex(i);
                   setStorePromoVisible(true);
                 }}
-                activeOpacity={0.85}
+                activeOpacity={0.88}
               >
+                <Image
+                  source={{ uri: store.storeInfo!.promoImage }}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                />
+                <View style={styles.featuredAvatar}>
+                  {store.avatar ? (
+                    <Image source={{ uri: store.avatar }} style={styles.featuredAvatarImg} resizeMode="cover" />
+                  ) : (
+                    <Ionicons name="storefront-outline" size={15} color="rgba(255,255,255,0.75)" />
+                  )}
+                </View>
                 <LinearGradient
-                  colors={['#FDC010', '#37474F']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.storePromoGradient}
+                  colors={['transparent', 'rgba(0,0,0,0.78)']}
+                  style={styles.featuredGradient}
                 >
-                  <Image
-                    source={{ uri: store.storeInfo!.promoImage }}
-                    style={styles.storePromoImg}
-                    resizeMode="cover"
-                  />
+                  <Text style={styles.featuredCatLabel}>Tiendas</Text>
+                  <Text style={styles.featuredStoreName} numberOfLines={2}>
+                    {store.storeInfo?.storeName ?? store.name}
+                  </Text>
+                  <View style={styles.featuredBadge}>
+                    <Text style={styles.featuredBadgeText}>Oficial</Text>
+                    <Ionicons name="checkmark-circle" size={13} color="#2196F3" />
+                  </View>
                 </LinearGradient>
-                <Text style={styles.storePromoLabel} numberOfLines={2}>
-                  {store.storeInfo?.storeName ?? store.name}
-                </Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -903,22 +914,7 @@ export default function HomeScreen({ profileRoute }: Props) {
         </View>
       </Modal>
 
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Inicio</Text>
-        <TouchableOpacity
-          onPress={() => router.push(profileRoute as any)}
-          style={styles.avatarBtn}
-        >
-          {user?.avatar ? (
-            <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
-          ) : (
-            <View style={styles.avatarPlaceholder}>
-              <Ionicons name="person" size={18} color={Colors.white} />
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
+      <GlobalHeader user={user} profileRoute={profileRoute} />
 
       {/* Search */}
       <View style={styles.searchWrapper}>
@@ -988,32 +984,19 @@ export default function HomeScreen({ profileRoute }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    backgroundColor: Colors.headerBg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SPACING,
-    paddingVertical: 14,
-  },
-  headerTitle: { color: Colors.white, fontSize: 17, fontWeight: '700', letterSpacing: 0.2 },
-  avatarBtn: { position: 'absolute', right: SPACING },
-  avatarImg: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: Colors.primary },
-  avatarPlaceholder: {
-    width: 34, height: 34, borderRadius: 17,
-    backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
-  },
   searchWrapper: {
     paddingHorizontal: SPACING, paddingVertical: 10, backgroundColor: Colors.surface,
   },
   bannerContainer: {
-    marginTop: 12, marginBottom: 4,
-    height: BANNER_HEIGHT, borderRadius: 12, overflow: 'hidden',
+    marginTop: 14, marginBottom: 4,
+    height: BANNER_HEIGHT, borderRadius: 16, overflow: 'hidden',
     backgroundColor: Colors.headerBg,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12, shadowRadius: 8, elevation: 4,
   },
   bannerSkeleton: { backgroundColor: Colors.border },
   bannerPlaceholder: {
-    backgroundColor: '#37474F',
+    backgroundColor: Colors.headerBg,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
@@ -1033,111 +1016,92 @@ const styles = StyleSheet.create({
   // Explore header
   exploreRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: SPACING, marginTop: 14, marginBottom: 4,
+    paddingHorizontal: SPACING, marginTop: 14, marginBottom: 10,
   },
-  exploreTitleGroup: { gap: 1 },
-  exploreTitle: { fontSize: 18, fontWeight: '800', color: Colors.textPrimary },
+  exploreTitleGroup: { gap: 2 },
+  exploreTitle: { fontSize: 17, fontWeight: '800', color: Colors.textPrimary },
   exploreSubtitle: { fontSize: 12, color: Colors.textSecondary },
+  exploreActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   filterIconBtn: {
     width: 40, height: 40, borderRadius: 12,
-    borderWidth: 1.5, borderColor: Colors.border,
+    borderWidth: 1.5, borderColor: '#E0E6ED',
     backgroundColor: Colors.surface,
     alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06, shadowRadius: 3, elevation: 1,
   },
   filterIconBtnActive: { borderColor: Colors.primary, backgroundColor: Colors.primary + '18' },
-  filtersBrandRow: {
-    paddingHorizontal: SPACING, marginBottom: 8, alignItems: 'flex-end',
-  },
-  verTodosBtn: {},
 
-  chipsScroll: { paddingHorizontal: SPACING, gap: 8, paddingBottom: 4 },
-  chipsLoading: { paddingHorizontal: 8, justifyContent: 'center', height: 34 },
+  chipsScroll: { paddingHorizontal: SPACING, gap: 8, paddingBottom: 6 },
+  chipsLoading: { paddingHorizontal: 8, justifyContent: 'center', height: 42 },
   chip: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 7,
-    borderRadius: 20, borderWidth: 1.5, borderColor: '#CFD8DC',
-    backgroundColor: Colors.surface, gap: 6,
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10,
+    borderRadius: 50, borderWidth: 1.5, borderColor: '#E0E6ED',
+    backgroundColor: Colors.surface, gap: 7,
     shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05, shadowRadius: 3, elevation: 1,
+    shadowOpacity: 0.06, shadowRadius: 4, elevation: 2,
   },
   chipActive: { backgroundColor: Colors.headerBg, borderColor: Colors.headerBg },
-  chipText: { fontSize: 13, color: '#37474F', fontWeight: '500' },
+  chipText: { fontSize: 14, color: Colors.textPrimary, fontWeight: '500' },
   chipTextActive: { color: '#fff', fontWeight: '700' },
-  chipLogo: { width: 22, height: 22, borderRadius: 5 },
+  chipLogo: { width: 26, height: 26, borderRadius: 7 },
   chipLogoFallback: {
-    width: 22, height: 22, borderRadius: 5,
-    backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center',
+    width: 26, height: 26, borderRadius: 7,
+    backgroundColor: 'rgba(0,0,0,0.07)', alignItems: 'center', justifyContent: 'center',
   },
   section: { marginTop: 18, paddingHorizontal: SPACING, gap: 12 },
   sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   verTodosText: { fontSize: 12, fontWeight: '600', color: Colors.primary },
 
-  // Premium featured store cards (reference image style)
-  featuredStoresScroll: { paddingBottom: 4, gap: 12 },
+  // Premium featured store cards
+  featuredStoresScroll: { paddingBottom: 4, gap: 12, paddingRight: 8 },
   featuredCard: {
-    width: 150,
-    height: 210,
-    borderRadius: 18,
+    width: 165,
+    height: 255,
+    borderRadius: 22,
     overflow: 'hidden',
     backgroundColor: Colors.headerBg,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 10,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    elevation: 8,
   },
   featuredAvatar: {
     position: 'absolute',
-    top: 10,
-    left: 10,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.8)',
+    top: 12,
+    left: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.65)',
     overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   featuredAvatarImg: { width: '100%', height: '100%' },
-  featuredBottom: {
+  featuredGradient: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingTop: 44,
+    paddingBottom: 14,
     gap: 2,
   },
-  featuredCatLabel: { fontSize: 10, fontWeight: '700', color: '#FDC010', letterSpacing: 0.5 },
-  featuredStoreName: { fontSize: 15, fontWeight: '800', color: '#fff', lineHeight: 20 },
+  featuredCatLabel: { fontSize: 10, fontWeight: '700', color: Colors.accent, letterSpacing: 0.6 },
+  featuredStoreName: { fontSize: 16, fontWeight: '800', color: '#fff', lineHeight: 22 },
   featuredBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    marginTop: 2,
+    gap: 4,
+    marginTop: 4,
   },
   featuredBadgeText: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.85)' },
   prodHeader: { paddingTop: 18, paddingBottom: 6, paddingHorizontal: SPACING },
-  storiesScroll: { paddingBottom: 4, gap: 12 },
-  storyWrapper: { alignItems: 'center', gap: 6, width: 110 },
-  storyRing: {
-    width: 110, height: 160, borderRadius: 16,
-    borderWidth: 3, borderColor: '#FDC010', overflow: 'hidden',
-  },
-  storyThumb: { width: '100%', height: '100%' },
-  storyLabel: {
-    fontSize: 11, color: Colors.textSecondary, fontWeight: '600',
-    textAlign: 'center', maxWidth: 100,
-  },
-  storePromoScroll: { paddingBottom: 4, gap: 12 },
-  storePromoItem: { alignItems: 'center', gap: 6 },
-  storePromoGradient: {
-    width: 84, height: 104, borderRadius: 16, padding: 2,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  storePromoImg: { width: 80, height: 100, borderRadius: 14 },
-  storePromoLabel: {
-    fontSize: 11, color: Colors.textSecondary, fontWeight: '600',
-    textAlign: 'center', maxWidth: 90,
-  },
   productList: { paddingHorizontal: SPACING, paddingBottom: 24, gap: SPACING },
   productRow: { gap: SPACING, justifyContent: 'space-between' },
   loadingContainer: { alignItems: 'center', paddingVertical: 48 },
@@ -1149,13 +1113,13 @@ const styles = StyleSheet.create({
   },
   emptyNoProducts: {
     fontSize: Math.min(width * 0.045, 17), fontWeight: '600',
-    color: '#546E7A', textAlign: 'center',
+    color: Colors.textSecondary, textAlign: 'center',
   },
   clearBtn: {
     marginTop: 4, paddingHorizontal: 20, paddingVertical: 10,
-    backgroundColor: '#FDC010', borderRadius: 10,
+    backgroundColor: Colors.accent, borderRadius: 10,
   },
-  clearBtnText: { fontSize: 14, fontWeight: '700', color: '#37474F' },
+  clearBtnText: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary },
 
   // Filter modal
   filterOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
@@ -1209,8 +1173,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3, shadowRadius: 8, elevation: 4,
   },
   filterApplyText: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
-
-  verTodosText: { fontSize: 12, fontWeight: '600', color: Colors.primary },
 
   // All brands modal
   allBrandsOverlay: {

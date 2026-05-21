@@ -4,11 +4,11 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sellerService } from '../../src/services/seller.service';
+import { Colors } from '../../src/constants/colors';
 
-
-const ADMIN_BG = '#37474F';
-const ADMIN_ACCENT = '#FDC010';
-const ADMIN_INACTIVE = '#546E7A';
+const ADMIN_BG = Colors.tabBarBg;
+const ADMIN_ACCENT = Colors.accent;
+const ADMIN_INACTIVE = 'rgba(255,255,255,0.45)';
 
 function TabIcon({
   name,

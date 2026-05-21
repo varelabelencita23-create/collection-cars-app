@@ -23,6 +23,8 @@ export interface Store {
   createdAt?: string;
   products?: Product[];
   hasActivePromo?: boolean;
+  averageRating?: number;
+  totalReviews?: number;
 }
 
 export const storesService = {

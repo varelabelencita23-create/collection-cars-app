@@ -47,4 +47,12 @@ export const authService = {
     const { data } = await api.get<User>('/auth/me');
     return data;
   },
+
+  forgotPassword: async (email: string): Promise<void> => {
+    await api.post('/auth/forgot-password', { email });
+  },
+
+  resetPassword: async (email: string, code: string, newPassword: string): Promise<void> => {
+    await api.post('/auth/reset-password', { email, code, newPassword });
+  },
 };

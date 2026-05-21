@@ -30,8 +30,8 @@ import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { formatDateES } from '../../src/utils/formatDate';
 
 const { width } = Dimensions.get('window');
-const ADMIN_BG = '#37474F';
-const ADMIN_ACCENT = '#FDC010';
+const ADMIN_BG = Colors.tabBarBg;
+const ADMIN_ACCENT = Colors.accent;
 
 function AdminActionBtn({
   icon,

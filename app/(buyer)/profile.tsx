@@ -16,6 +16,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -274,7 +275,12 @@ export default function ProfileScreen() {
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 90 }]}
       >
         {/* Profile card */}
-        <View style={styles.profileCard}>
+        <LinearGradient
+          colors={['#124734', '#0E3828', '#0B2D20']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.profileCard}
+        >
           <TouchableOpacity style={styles.avatarRing} onPress={openEdit} activeOpacity={0.85}>
             {user?.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.avatar} />
@@ -292,12 +298,12 @@ export default function ProfileScreen() {
           <Text style={styles.email}>{user?.email ?? ''}</Text>
 
           <View style={styles.roleBadge}>
-            <Ionicons name="person-circle-outline" size={13} color={Colors.textPrimary} />
+            <Ionicons name="person-circle-outline" size={13} color={Colors.accent} />
             <Text style={styles.roleText}>Comprador</Text>
           </View>
 
           <Text style={styles.since}>Miembro desde {memberSince}</Text>
-        </View>
+        </LinearGradient>
 
         {/* Seller CTA — conditional on sellerStatus */}
         {sellerStatus === 'pending' ? (
@@ -418,12 +424,17 @@ const styles = StyleSheet.create({
   scroll: { padding: 16, gap: 14 },
 
   profileCard: {
-    backgroundColor: Colors.headerBg,
-    borderRadius: 18,
+    borderRadius: 22,
     alignItems: 'center',
-    paddingVertical: 28,
-    paddingHorizontal: 20,
+    paddingVertical: 34,
+    paddingHorizontal: 24,
     gap: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    elevation: 8,
+    overflow: 'hidden',
   },
   avatarRing: {
     padding: 3,
@@ -474,13 +485,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: Colors.accent,
+    borderWidth: 1.5,
+    borderColor: 'rgba(212,169,55,0.5)',
     borderRadius: 100,
     paddingHorizontal: 14,
     paddingVertical: 5,
+    backgroundColor: 'rgba(212,169,55,0.12)',
   },
-  roleText: { color: Colors.textPrimary, fontSize: 13, fontWeight: '700' },
-  since: { fontSize: 12, color: 'rgba(255,255,255,0.55)', fontStyle: 'italic', marginTop: 2 },
+  roleText: { color: Colors.accent, fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
+  since: { fontSize: 12, color: 'rgba(255,255,255,0.5)', fontStyle: 'italic', marginTop: 4 },
 
   sellerBtn: {
     flexDirection: 'row',

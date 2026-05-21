@@ -2,10 +2,11 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Colors } from '../../src/constants/colors';
 
-const SELLER_BG = '#37474F';
-const SELLER_ACCENT = '#FDC010';
-const SELLER_INACTIVE = '#546E7A';
+const SELLER_BG = Colors.tabBarBg;
+const SELLER_ACCENT = Colors.accent;
+const SELLER_INACTIVE = 'rgba(255,255,255,0.45)';
 
 function TabIcon({
   name,

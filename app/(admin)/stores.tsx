@@ -24,9 +24,10 @@ import { usersService, AdminSeller } from '../../src/services/users.service';
 import { productsService, Product } from '../../src/services/products.service';
 import { storesService } from '../../src/services/stores.service';
 import { formatPrice } from '../../src/utils/formatPrice';
+import { Colors } from '../../src/constants/colors';
 
-const ADMIN_BG = '#37474F';
-const ADMIN_ACCENT = '#FDC010';
+const ADMIN_BG = Colors.tabBarBg;
+const ADMIN_ACCENT = Colors.accent;
 const ACTIVE_COLOR = '#2E7D32';
 const ACTIVE_BG = '#E8F5E9';
 const SUSPENDED_COLOR = '#C62828';

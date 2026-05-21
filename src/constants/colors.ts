@@ -1,46 +1,46 @@
 export const Colors = {
   // ── Brand palette ─────────────────────────────────────────────
-  primaryDark:  '#37474F',   // PRIMARY_DARK  — header, tabs, dark surfaces
-  primaryMid:   '#546E7A',   // PRIMARY_MID   — secondary text, icons
-  primaryLight: '#CFD8DC',   // PRIMARY_LIGHT — borders, dividers
-  accent:       '#FDC010',   // ACCENT        — ALL buttons, highlights, badges
+  primaryDark:  '#124734',   // Deep forest green — headers, tabs
+  primaryMid:   '#1A6048',   // Mid green — secondary elements
+  primaryLight: '#C4D8CE',   // Sage — borders, dividers
+  accent:       '#D4A937',   // Warm gold — CTAs, badges, highlights
 
-  // ── Backwards-compat aliases used across existing screens ─────
-  headerBg:  '#37474F',
-  tabBarBg:  '#37474F',
-  primary:   '#FDC010',   // ACCENT (every CTA button)
-  primaryDarkAlt: '#37474F',
+  // ── Backwards-compat aliases ──────────────────────────────────
+  headerBg:     '#124734',
+  tabBarBg:     '#124734',
+  primary:      '#D4A937',   // ACCENT alias (every CTA button)
+  primaryDarkAlt: '#124734',
 
   // ── Backgrounds ───────────────────────────────────────────────
-  background:      '#F5F5F5',   // BACKGROUND
-  surface:         '#FFFFFF',   // CARD
-  surfaceElevated: '#F8F9FA',
+  background:      '#F0F4F2',
+  surface:         '#FFFFFF',
+  surfaceElevated: '#F6FAF8',
 
   // ── Text ──────────────────────────────────────────────────────
-  textPrimary:            '#37474F',            // TEXT_DARK
-  textSecondary:          '#546E7A',            // PRIMARY_MID
-  textLight:              '#90A4AE',
-  textOnDark:             '#FFFFFF',            // TEXT_LIGHT
+  textPrimary:            '#1A2E25',
+  textSecondary:          '#4A7060',
+  textLight:              '#8AAAA0',
+  textOnDark:             '#FFFFFF',
   textOnDarkSecondary:    'rgba(255,255,255,0.65)',
   white:                  '#FFFFFF',
   black:                  '#000000',
   transparent:            'transparent',
 
   // ── Status ────────────────────────────────────────────────────
-  success:  '#43A047',   // SUCCESS
-  error:    '#E53935',   // ERROR
-  warning:  '#FDC010',   // reuse ACCENT for warning
-  whatsapp: '#25D366',   // WHATSAPP (separate from success)
+  success:  '#2D6A4F',
+  error:    '#C0392B',
+  warning:  '#D4A937',
+  whatsapp: '#25D366',
 
   // ── UI chrome ─────────────────────────────────────────────────
-  border:      '#CFD8DC',            // PRIMARY_LIGHT
-  divider:     '#ECEFF1',
-  favorite:    '#E53935',            // same red as error
+  border:      '#C4D8CE',
+  divider:     '#E4EDE8',
+  favorite:    '#C0392B',
   overlay:     'rgba(0,0,0,0.40)',
   overlayDark: 'rgba(0,0,0,0.65)',
 
   // ── Splash ────────────────────────────────────────────────────
-  splashBg: '#1A1A2E',
+  splashBg: '#0A1F15',
 
   // ── Icon gradient border ───────────────────────────────────────
   iconGradient: [

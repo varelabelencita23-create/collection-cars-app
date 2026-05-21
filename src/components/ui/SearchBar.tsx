@@ -20,7 +20,7 @@ interface SearchBarProps {
 export function SearchBar({
   value,
   onChangeText,
-  placeholder = 'Buscar',
+  placeholder = 'Buscar productos...',
   onFilterPress,
   style,
 }: SearchBarProps) {
@@ -46,9 +46,12 @@ export function SearchBar({
         )}
       </View>
       {onFilterPress && (
-        <TouchableOpacity onPress={onFilterPress} style={styles.filterBtn} activeOpacity={0.7}>
-          <Ionicons name="options-outline" size={20} color={Colors.textSecondary} />
-        </TouchableOpacity>
+        <>
+          <View style={styles.divider} />
+          <TouchableOpacity onPress={onFilterPress} style={styles.filterBtn} activeOpacity={0.7}>
+            <Ionicons name="options-outline" size={20} color={Colors.primaryMid} />
+          </TouchableOpacity>
+        </>
       )}
     </View>
   );
@@ -59,30 +62,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 14,
+    borderWidth: 1.5,
     borderColor: Colors.border,
-    paddingHorizontal: 12,
-    height: 46,
+    paddingHorizontal: 14,
+    height: 50,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
   inputRow: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
-  icon: {
-    marginRight: 8,
-  },
+  icon: {},
   input: {
     flex: 1,
     fontSize: 14,
     color: Colors.textPrimary,
     paddingVertical: 0,
   },
+  divider: {
+    width: 1,
+    height: 22,
+    backgroundColor: Colors.border,
+    marginHorizontal: 10,
+  },
   filterBtn: {
-    paddingLeft: 10,
-    borderLeftWidth: 1,
-    borderLeftColor: Colors.border,
     paddingRight: 2,
   },
 });

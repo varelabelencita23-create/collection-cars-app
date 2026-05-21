@@ -185,14 +185,14 @@ export default function LoginScreen() {
 
   // Returns dynamic border + focus shadow styles for each input
   const inputStyle = (field: string, hasError: boolean) => ({
-    borderColor: hasError ? Colors.error : focusedField === field ? '#FDC010' : '#CFD8DC',
+    borderColor: hasError ? Colors.error : focusedField === field ? Colors.accent : Colors.border,
     borderWidth: 1.5,
     ...(focusedField === field && !hasError
-      ? { shadowColor: '#FDC010', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.20, shadowRadius: 6, elevation: 3 }
+      ? { shadowColor: Colors.accent, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.20, shadowRadius: 6, elevation: 3 }
       : { shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 }),
   });
 
-  const iconColor = (field: string) => focusedField === field ? '#FDC010' : '#546E7A';
+  const iconColor = (field: string) => focusedField === field ? Colors.accent : Colors.textSecondary;
 
   const handleSubmitPhone = () => {
     if (!modalPhone.trim()) {
@@ -342,6 +342,14 @@ export default function LoginScreen() {
               {loginErrors.password ? <Text style={styles.fieldError}>{loginErrors.password}</Text> : null}
             </View>
 
+            <TouchableOpacity
+              style={styles.forgotBtn}
+              onPress={() => router.push('/(auth)/forgot-password' as any)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={styles.forgotText}>¿Olvidaste tu contraseña?</Text>
+            </TouchableOpacity>
+
             <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
               <Pressable
                 style={[styles.ctaBtn, isLoading && { opacity: 0.75 }]}
@@ -352,7 +360,7 @@ export default function LoginScreen() {
                 android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
               >
                 {isLoading
-                  ? <ActivityIndicator color="#37474F" />
+                  ? <ActivityIndicator color={Colors.textPrimary} />
                   : <Text style={styles.ctaText}>INICIAR SESIÓN</Text>}
               </Pressable>
             </Animated.View>
@@ -507,7 +515,7 @@ export default function LoginScreen() {
                 android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
               >
                 {isLoading
-                  ? <ActivityIndicator color="#37474F" />
+                  ? <ActivityIndicator color={Colors.textPrimary} />
                   : <Text style={styles.ctaText}>CREAR CUENTA</Text>}
               </Pressable>
             </Animated.View>
@@ -615,7 +623,7 @@ export default function LoginScreen() {
               android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
             >
               {isLoading
-                ? <ActivityIndicator color="#37474F" />
+                ? <ActivityIndicator color={Colors.textPrimary} />
                 : <Text style={styles.ctaText}>GUARDAR TELÉFONO</Text>}
             </Pressable>
 
@@ -683,12 +691,12 @@ const styles = StyleSheet.create({
   welcome: {
     fontSize: Math.min(width * 0.068, 26),
     fontWeight: '700',
-    color: '#37474F',
+    color: Colors.textPrimary,
     letterSpacing: 0.2,
   },
   subtitle: {
     fontSize: 14,
-    color: '#546E7A',
+    color: Colors.textSecondary,
     textAlign: 'center',
     lineHeight: 21,
   },
@@ -744,10 +752,12 @@ const styles = StyleSheet.create({
   },
   form: { gap: 16 },
   fieldGroup: { gap: 6 },
+  forgotBtn: { alignSelf: 'flex-end', marginTop: -4 },
+  forgotText: { fontSize: 13, color: Colors.primaryMid, fontWeight: '600' },
   fieldLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#37474F',
+    color: Colors.textPrimary,
     letterSpacing: 0.2,
   },
   inputRow: {
@@ -781,13 +791,13 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   ctaBtn: {
-    backgroundColor: '#FDC010',
+    backgroundColor: Colors.accent,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
     paddingVertical: 15,
-    shadowColor: '#FDC010',
+    shadowColor: Colors.accent,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 10,
@@ -797,7 +807,7 @@ const styles = StyleSheet.create({
   ctaText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#37474F',
+    color: Colors.textPrimary,
     letterSpacing: 0.8,
   },
   dividerRow: {
@@ -850,9 +860,9 @@ const styles = StyleSheet.create({
   },
   phoneRowError: { borderColor: Colors.error },
   phoneRowFocused: {
-    borderColor: '#FDC010',
+    borderColor: Colors.accent,
     borderWidth: 1.5,
-    shadowColor: '#FDC010',
+    shadowColor: Colors.accent,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.20,
     shadowRadius: 6,

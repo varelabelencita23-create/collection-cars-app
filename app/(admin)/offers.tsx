@@ -24,10 +24,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { offersService, Promotion } from '../../src/services/offers.service';
 import { usersService, AdminSeller } from '../../src/services/users.service';
+import { Colors } from '../../src/constants/colors';
 
-const ACCENT = '#FDC010';
-const DARK = '#37474F';
-const BORDER = '#CFD8DC';
+const ACCENT = Colors.accent;
+const DARK = Colors.tabBarBg;
+const BORDER = Colors.border;
 const MAX_OFFER_ADS = 4;
 const MAX_STORE_ADS = 10;
 

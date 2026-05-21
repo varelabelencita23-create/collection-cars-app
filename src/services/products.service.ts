@@ -34,6 +34,7 @@ export interface Product {
   brand: BrandRef | string;
   stock: number;
   seller: SellerRef;
+  category?: string;
   condition?: 'nuevo' | 'sin_uso' | 'usado';
   isFavorite?: boolean;
   createdAt?: string;
@@ -52,6 +53,8 @@ export interface ProductFilters {
   brand?: string;
   search?: string;
   seller?: string;
+  category?: string;
+  minRating?: number;
 }
 
 export interface CreateProductPayload {
@@ -60,6 +63,7 @@ export interface CreateProductPayload {
   price: number;
   brand: string;
   description?: string;
+  category?: string;
   stock?: number;
   condition?: 'nuevo' | 'sin_uso' | 'usado';
 }
@@ -80,6 +84,7 @@ export const productsService = {
   create: async (payload: CreateProductPayload | FormData): Promise<Product> => {
     if (payload instanceof FormData) {
       const { data } = await api.post<{ success: boolean; product: Product }>('/products', payload, {
+        timeout: 60000,
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       return data.product;
@@ -100,6 +105,7 @@ export const productsService = {
 
   update: async (id: string, payload: FormData): Promise<Product> => {
     const { data } = await api.put<{ success: boolean; product: Product }>(`/products/${id}`, payload, {
+      timeout: 60000,
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     return data.product;

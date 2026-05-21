@@ -1,9 +1,15 @@
-import React, { useCallback, useContext } from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   View,
   Text,
   Image,
-  ScrollView,
+  FlatList,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
@@ -11,17 +17,21 @@ import {
   Animated,
   Pressable,
   Linking,
+  TextInput,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRef } from 'react';
 import { Colors } from '../../src/constants/colors';
 import { useStore } from '../../src/hooks/useStores';
+import { useProducts } from '../../src/hooks/useProducts';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { openWhatsApp } from '../../src/utils/openWhatsApp';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { ProductCard } from '../../src/components/product/ProductCard';
+import { CategoryChips } from '../../src/components/product/CategoryChips';
 
 const { width } = Dimensions.get('window');
 const BANNER_HEIGHT = 170;
@@ -29,24 +39,63 @@ const BANNER_HEIGHT = 170;
 export default function StoreScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
-  const { store, loading, error } = useStore(id ?? '');
+  const { store, loading: storeLoading, error } = useStore(id ?? '');
   const { favoriteIds, toggleFavorite } = useContext(FavoritesContext);
-  const waScale = useRef(new Animated.Value(1)).current;
 
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  // Debounce search — avoids an API call on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchInput), 400);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  const {
+    products,
+    total,
+    loading: productsLoading,
+    refreshing,
+    loadingMore,
+    hasMore,
+    fetchMore,
+    refresh,
+    setFilters,
+  } = useProducts(id ? { seller: id } : {});
+
+  // Keep API filters in sync with local UI state
+  useEffect(() => {
+    setFilters({
+      category: selectedCategory ?? undefined,
+      search: debouncedSearch || undefined,
+    });
+  }, [selectedCategory, debouncedSearch]);
+
+  const waScale = useRef(new Animated.Value(1)).current;
   const press = useCallback(
-    () => Animated.spring(waScale, { toValue: 0.95, useNativeDriver: true, friction: 8 }).start(),
+    () =>
+      Animated.spring(waScale, {
+        toValue: 0.95,
+        useNativeDriver: true,
+        friction: 8,
+      }).start(),
     [waScale],
   );
   const release = useCallback(
-    () => Animated.spring(waScale, { toValue: 1, useNativeDriver: true, friction: 8 }).start(),
+    () =>
+      Animated.spring(waScale, {
+        toValue: 1,
+        useNativeDriver: true,
+        friction: 8,
+      }).start(),
     [waScale],
   );
-
   const openLink = useCallback((url: string) => {
     Linking.openURL(url).catch(() => {});
   }, []);
 
-  if (loading) return <LoadingSpinner fullscreen />;
+  if (storeLoading) return <LoadingSpinner fullscreen />;
 
   if (error || !store) {
     return (
@@ -71,8 +120,7 @@ export default function StoreScreen() {
   const hasPhone = !!store.phone;
   const hasCatalog = !!si?.catalogPdfUrl;
   const hasContact = hasWhatsApp || hasInstagram || hasFacebook || hasPhone;
-
-  const cardWidth = (width - 48) / 2;
+  const hasRating = (store.totalReviews ?? 0) > 0;
 
   const contactItems = [
     hasWhatsApp && { key: 'wa' },
@@ -81,193 +129,322 @@ export default function StoreScreen() {
     hasPhone && { key: 'ph' },
   ].filter(Boolean) as { key: string }[];
 
+  // ─── ListHeaderComponent ──────────────────────────────────────
+  const ListHeader = (
+    <View>
+      {/* Banner */}
+      {si?.bannerImage ?? si?.promoImage ? (
+        <Image
+          source={{ uri: (si.bannerImage ?? si.promoImage)! }}
+          style={styles.bannerImage}
+          resizeMode="cover"
+        />
+      ) : (
+        <View style={styles.bannerPlaceholder} />
+      )}
+
+      {/* Hero */}
+      <View style={styles.heroSection}>
+        <View style={styles.avatarWrapper}>
+          {store.avatar ?? si?.bannerImage ? (
+            <Image
+              source={{ uri: (store.avatar ?? si!.bannerImage)! }}
+              style={styles.avatar}
+            />
+          ) : (
+            <View style={styles.avatarFallback}>
+              <Ionicons name="storefront" size={36} color={Colors.primaryMid} />
+            </View>
+          )}
+        </View>
+        <Text style={styles.storeName}>{storeName}</Text>
+        <Text style={styles.since}>Vendedor de confianza desde {sinceYear}</Text>
+
+        {/* Rating badge */}
+        {hasRating && (
+          <View style={styles.ratingRow}>
+            {[1, 2, 3, 4, 5].map((star) => (
+              <Ionicons
+                key={star}
+                name={
+                  star <= Math.round(store.averageRating ?? 0)
+                    ? 'star'
+                    : 'star-outline'
+                }
+                size={14}
+                color={Colors.accent}
+              />
+            ))}
+            <Text style={styles.ratingText}>
+              {(store.averageRating ?? 0).toFixed(1)} ({store.totalReviews}{' '}
+              {store.totalReviews === 1 ? 'reseña' : 'reseñas'})
+            </Text>
+          </View>
+        )}
+      </View>
+
+      {/* About */}
+      {si?.description ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>SOBRE EL VENDEDOR</Text>
+          <Text style={styles.about}>{si.description}</Text>
+        </View>
+      ) : null}
+
+      {/* Contact & Social */}
+      {hasContact && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>CONTACTO Y REDES</Text>
+          <View style={styles.contactCard}>
+            {hasWhatsApp && (
+              <>
+                <Animated.View style={{ transform: [{ scale: waScale }] }}>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.contactRow,
+                      pressed && styles.contactRowPressed,
+                    ]}
+                    onPress={() =>
+                      openWhatsApp(
+                        si!.whatsappNumber!,
+                        `Hola! Me interesa tu tienda "${storeName}" en Cars Collections.`,
+                      )
+                    }
+                    onPressIn={press}
+                    onPressOut={release}
+                  >
+                    <View style={[styles.contactIcon, { backgroundColor: Colors.whatsapp }]}>
+                      <Ionicons name="logo-whatsapp" size={18} color="#fff" />
+                    </View>
+                    <View style={styles.contactInfo}>
+                      <Text style={styles.contactLabel}>WhatsApp</Text>
+                      <Text style={styles.contactValue}>{si!.whatsappNumber}</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+                  </Pressable>
+                </Animated.View>
+                {contactItems.findIndex((c) => c.key === 'wa') <
+                  contactItems.length - 1 && <View style={styles.rowDivider} />}
+              </>
+            )}
+
+            {hasInstagram && (
+              <>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.contactRow,
+                    pressed && styles.contactRowPressed,
+                  ]}
+                  onPress={() => openLink(si!.instagramUrl!)}
+                >
+                  <View style={[styles.contactIcon, { backgroundColor: '#E1306C' }]}>
+                    <Ionicons name="logo-instagram" size={18} color="#fff" />
+                  </View>
+                  <View style={styles.contactInfo}>
+                    <Text style={styles.contactLabel}>Instagram</Text>
+                    <Text style={styles.contactValue} numberOfLines={1}>
+                      {si!.instagramUrl}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+                </Pressable>
+                {contactItems.findIndex((c) => c.key === 'ig') <
+                  contactItems.length - 1 && <View style={styles.rowDivider} />}
+              </>
+            )}
+
+            {hasFacebook && (
+              <>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.contactRow,
+                    pressed && styles.contactRowPressed,
+                  ]}
+                  onPress={() => openLink(si!.facebookUrl!)}
+                >
+                  <View style={[styles.contactIcon, { backgroundColor: '#1877F2' }]}>
+                    <Ionicons name="logo-facebook" size={18} color="#fff" />
+                  </View>
+                  <View style={styles.contactInfo}>
+                    <Text style={styles.contactLabel}>Facebook</Text>
+                    <Text style={styles.contactValue} numberOfLines={1}>
+                      {si!.facebookUrl}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+                </Pressable>
+                {contactItems.findIndex((c) => c.key === 'fb') <
+                  contactItems.length - 1 && <View style={styles.rowDivider} />}
+              </>
+            )}
+
+            {hasPhone && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.contactRow,
+                  pressed && styles.contactRowPressed,
+                ]}
+                onPress={() => openLink(`tel:${store.phone}`)}
+              >
+                <View style={[styles.contactIcon, { backgroundColor: Colors.primaryMid }]}>
+                  <Ionicons name="call-outline" size={18} color="#fff" />
+                </View>
+                <View style={styles.contactInfo}>
+                  <Text style={styles.contactLabel}>Teléfono</Text>
+                  <Text style={styles.contactValue}>{store.phone}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+              </Pressable>
+            )}
+          </View>
+        </View>
+      )}
+
+      {/* Catalog PDF */}
+      {hasCatalog && (
+        <View style={styles.section}>
+          <TouchableOpacity
+            style={styles.catalogPdfBtn}
+            onPress={() => openLink(si!.catalogPdfUrl!)}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.contactIcon, { backgroundColor: Colors.accent }]}>
+              <Ionicons
+                name="document-text-outline"
+                size={18}
+                color={Colors.primaryDark}
+              />
+            </View>
+            <Text style={styles.catalogPdfText}>Ver Catálogo PDF</Text>
+            <Ionicons name="open-outline" size={16} color={Colors.primaryDark} />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* ── Catalog section ─────────────────────────────── */}
+      <View style={styles.catalogHeader}>
+        <View>
+          <Text style={styles.catalogTitle}>Catálogo</Text>
+          {!productsLoading && (
+            <Text style={styles.catalogCount}>
+              {total} {total === 1 ? 'producto' : 'productos'}
+              {selectedCategory ? ` · ${selectedCategory}` : ''}
+            </Text>
+          )}
+        </View>
+      </View>
+
+      {/* Search bar */}
+      <View style={styles.searchWrapper}>
+        <Ionicons name="search-outline" size={15} color={Colors.textLight} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Buscar en este catálogo..."
+          placeholderTextColor={Colors.textLight}
+          value={searchInput}
+          onChangeText={setSearchInput}
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+        />
+        {searchInput.length > 0 && (
+          <TouchableOpacity onPress={() => setSearchInput('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Ionicons name="close-circle" size={16} color={Colors.textLight} />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Category chips */}
+      <CategoryChips selected={selectedCategory} onChange={setSelectedCategory} />
+
+      {/* Separator before grid */}
+      <View style={styles.gridTopSep} />
+    </View>
+  );
+
+  // ─── Empty state ──────────────────────────────────────────────
+  const EmptyState = productsLoading ? (
+    <View style={styles.loadingCenter}>
+      <ActivityIndicator color={Colors.primaryMid} size="large" />
+    </View>
+  ) : (
+    <View style={styles.empty}>
+      <Ionicons name="cube-outline" size={52} color={Colors.border} />
+      <Text style={styles.emptyTitle}>Sin productos</Text>
+      <Text style={styles.emptyText}>
+        {searchInput || selectedCategory
+          ? 'No hay productos que coincidan con este filtro'
+          : 'Esta tienda aún no ha publicado productos'}
+      </Text>
+      {(searchInput || selectedCategory) && (
+        <TouchableOpacity
+          style={styles.clearFiltersBtn}
+          onPress={() => {
+            setSearchInput('');
+            setSelectedCategory(null);
+          }}
+        >
+          <Text style={styles.clearFiltersBtnText}>Limpiar filtros</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
 
+      {/* Sticky header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
           <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>{storeName}</Text>
+        <Text style={styles.headerTitle} numberOfLines={1}>
+          {storeName}
+        </Text>
         <View style={{ width: 38 }} />
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
-      >
-        {/* Banner image — bannerImage (seller upload) o promoImage (admin upload) */}
-        {si?.bannerImage ?? si?.promoImage ? (
-          <Image
-            source={{ uri: (si.bannerImage ?? si.promoImage)! }}
-            style={styles.bannerImage}
-            resizeMode="cover"
+      {/* Paginated product FlatList — ListHeaderComponent holds all store info + filters */}
+      <FlatList
+        data={products}
+        keyExtractor={(item) => item._id}
+        numColumns={2}
+        columnWrapperStyle={styles.row}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: insets.bottom + 28 },
+        ]}
+        ListHeaderComponent={ListHeader}
+        renderItem={({ item }) => (
+          <ProductCard
+            product={item}
+            isFavorite={favoriteIds.includes(item._id)}
+            onFavoriteToggle={toggleFavorite}
           />
-        ) : (
-          <View style={styles.bannerPlaceholder} />
         )}
-
-        {/* Hero */}
-        <View style={styles.heroSection}>
-          <View style={styles.avatarWrapper}>
-            {store.avatar ?? si?.bannerImage ? (
-              <Image source={{ uri: (store.avatar ?? si!.bannerImage)! }} style={styles.avatar} />
-            ) : (
-              <View style={styles.avatarFallback}>
-                <Ionicons name="storefront" size={36} color={Colors.primaryMid} />
-              </View>
-            )}
-          </View>
-          <Text style={styles.storeName}>{storeName}</Text>
-          <Text style={styles.since}>Vendedor de confianza desde {sinceYear}</Text>
-        </View>
-
-        {/* About */}
-        {si?.description ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>SOBRE EL VENDEDOR</Text>
-            <Text style={styles.about}>{si.description}</Text>
-          </View>
-        ) : null}
-
-        {/* Contact & Social */}
-        {hasContact && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>CONTACTO Y REDES</Text>
-            <View style={styles.contactCard}>
-
-              {hasWhatsApp && (
-                <>
-                  <Animated.View style={{ transform: [{ scale: waScale }] }}>
-                    <Pressable
-                      style={({ pressed }) => [styles.contactRow, pressed && styles.contactRowPressed]}
-                      onPress={() =>
-                        openWhatsApp(
-                          si!.whatsappNumber!,
-                          `Hola! Me interesa tu tienda "${storeName}" en Cars Collections.`,
-                        )
-                      }
-                      onPressIn={press}
-                      onPressOut={release}
-                    >
-                      <View style={[styles.contactIcon, { backgroundColor: Colors.whatsapp }]}>
-                        <Ionicons name="logo-whatsapp" size={18} color="#fff" />
-                      </View>
-                      <View style={styles.contactInfo}>
-                        <Text style={styles.contactLabel}>WhatsApp</Text>
-                        <Text style={styles.contactValue}>{si!.whatsappNumber}</Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
-                    </Pressable>
-                  </Animated.View>
-                  {contactItems.findIndex(c => c.key === 'wa') < contactItems.length - 1 && (
-                    <View style={styles.rowDivider} />
-                  )}
-                </>
-              )}
-
-              {hasInstagram && (
-                <>
-                  <Pressable
-                    style={({ pressed }) => [styles.contactRow, pressed && styles.contactRowPressed]}
-                    onPress={() => openLink(si!.instagramUrl!)}
-                  >
-                    <View style={[styles.contactIcon, { backgroundColor: '#E1306C' }]}>
-                      <Ionicons name="logo-instagram" size={18} color="#fff" />
-                    </View>
-                    <View style={styles.contactInfo}>
-                      <Text style={styles.contactLabel}>Instagram</Text>
-                      <Text style={styles.contactValue} numberOfLines={1}>{si!.instagramUrl}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
-                  </Pressable>
-                  {contactItems.findIndex(c => c.key === 'ig') < contactItems.length - 1 && (
-                    <View style={styles.rowDivider} />
-                  )}
-                </>
-              )}
-
-              {hasFacebook && (
-                <>
-                  <Pressable
-                    style={({ pressed }) => [styles.contactRow, pressed && styles.contactRowPressed]}
-                    onPress={() => openLink(si!.facebookUrl!)}
-                  >
-                    <View style={[styles.contactIcon, { backgroundColor: '#1877F2' }]}>
-                      <Ionicons name="logo-facebook" size={18} color="#fff" />
-                    </View>
-                    <View style={styles.contactInfo}>
-                      <Text style={styles.contactLabel}>Facebook</Text>
-                      <Text style={styles.contactValue} numberOfLines={1}>{si!.facebookUrl}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
-                  </Pressable>
-                  {contactItems.findIndex(c => c.key === 'fb') < contactItems.length - 1 && (
-                    <View style={styles.rowDivider} />
-                  )}
-                </>
-              )}
-
-              {hasPhone && (
-                <Pressable
-                  style={({ pressed }) => [styles.contactRow, pressed && styles.contactRowPressed]}
-                  onPress={() => openLink(`tel:${store.phone}`)}
-                >
-                  <View style={[styles.contactIcon, { backgroundColor: Colors.primaryMid }]}>
-                    <Ionicons name="call-outline" size={18} color="#fff" />
-                  </View>
-                  <View style={styles.contactInfo}>
-                    <Text style={styles.contactLabel}>Teléfono</Text>
-                    <Text style={styles.contactValue}>{store.phone}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
-                </Pressable>
-              )}
-
-            </View>
-          </View>
-        )}
-
-        {/* Catalog PDF */}
-        {hasCatalog && (
-          <View style={styles.section}>
-            <TouchableOpacity
-              style={styles.catalogPdfBtn}
-              onPress={() => openLink(si!.catalogPdfUrl!)}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.contactIcon, { backgroundColor: Colors.accent }]}>
-                <Ionicons name="document-text-outline" size={18} color={Colors.primaryDark} />
-              </View>
-              <Text style={styles.catalogPdfText}>Ver Catálogo PDF</Text>
-              <Ionicons name="open-outline" size={16} color={Colors.primaryDark} />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Products */}
-        {(store.products?.length ?? 0) > 0 && (
-          <>
-            <View style={styles.catalogHeader}>
-              <Text style={styles.catalogTitle}>Catálogo</Text>
-              <Text style={styles.catalogCount}>{store.products!.length} productos</Text>
-            </View>
-
-            <View style={styles.grid}>
-              {store.products!.map(product => (
-                <View key={product._id} style={{ width: cardWidth }}>
-                  <ProductCard
-                    product={product}
-                    isFavorite={favoriteIds.includes(product._id)}
-                    onFavoriteToggle={toggleFavorite}
-                  />
-                </View>
-              ))}
-            </View>
-          </>
-        )}
-      </ScrollView>
+        onEndReached={() => {
+          if (hasMore && !loadingMore) fetchMore();
+        }}
+        onEndReachedThreshold={0.5}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={Colors.primaryMid}
+            colors={[Colors.primaryMid]}
+          />
+        }
+        ListEmptyComponent={EmptyState}
+        ListFooterComponent={
+          loadingMore ? (
+            <ActivityIndicator
+              color={Colors.primaryMid}
+              style={styles.loadingMore}
+            />
+          ) : null
+        }
+        showsVerticalScrollIndicator={false}
+      />
     </View>
   );
 }
@@ -275,6 +452,7 @@ export default function StoreScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
 
+  // ── Header ──────────────────────────────────────────────────
   header: {
     backgroundColor: Colors.headerBg,
     flexDirection: 'row',
@@ -282,7 +460,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 12,
   },
-  headerBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  headerBtn: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerTitle: {
     flex: 1,
     color: Colors.white,
@@ -291,9 +474,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
+  // ── Banner ──────────────────────────────────────────────────
   bannerImage: { width: '100%', height: BANNER_HEIGHT },
-  bannerPlaceholder: { width: '100%', height: 80, backgroundColor: Colors.headerBg },
+  bannerPlaceholder: {
+    width: '100%',
+    height: 80,
+    backgroundColor: Colors.headerBg,
+  },
 
+  // ── Hero ────────────────────────────────────────────────────
   heroSection: {
     alignItems: 'center',
     backgroundColor: Colors.surface,
@@ -326,7 +515,20 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   since: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center' },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 2,
+  },
+  ratingText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+    marginLeft: 2,
+  },
 
+  // ── Sections ────────────────────────────────────────────────
   section: { paddingHorizontal: 16, paddingTop: 16, gap: 10 },
   sectionTitle: {
     fontSize: 11,
@@ -336,6 +538,7 @@ const styles = StyleSheet.create({
   },
   about: { fontSize: 14, color: Colors.textSecondary, lineHeight: 22 },
 
+  // ── Contact ─────────────────────────────────────────────────
   contactCard: {
     backgroundColor: Colors.surface,
     borderRadius: 14,
@@ -361,8 +564,13 @@ const styles = StyleSheet.create({
   contactInfo: { flex: 1 },
   contactLabel: { fontSize: 11, color: Colors.textLight, marginBottom: 2 },
   contactValue: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
-  rowDivider: { height: 1, backgroundColor: Colors.divider, marginLeft: 62 },
+  rowDivider: {
+    height: 1,
+    backgroundColor: Colors.divider,
+    marginLeft: 62,
+  },
 
+  // ── Catalog PDF ─────────────────────────────────────────────
   catalogPdfBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -379,21 +587,87 @@ const styles = StyleSheet.create({
     color: Colors.primaryDark,
   },
 
+  // ── Catalog header + filters ─────────────────────────────────
   catalogHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: 16,
-    paddingBottom: 12,
+    paddingTop: 20,
+    paddingBottom: 0,
     borderTopWidth: 1,
     borderTopColor: Colors.divider,
-    paddingTop: 20,
     marginTop: 8,
   },
   catalogTitle: { fontSize: 17, fontWeight: '800', color: Colors.textPrimary },
-  catalogCount: { fontSize: 13, color: Colors.textSecondary },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, gap: 16 },
+  catalogCount: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
 
+  searchWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.divider,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: Colors.textPrimary,
+    paddingVertical: 0,
+  },
+  gridTopSep: { height: 4 },
+
+  // ── FlatList ─────────────────────────────────────────────────
+  listContent: { flexGrow: 1 },
+  row: {
+    paddingHorizontal: 16,
+    gap: 16,
+    marginBottom: 16,
+  },
+
+  // ── Empty / loading states ───────────────────────────────────
+  empty: {
+    alignItems: 'center',
+    paddingTop: 48,
+    paddingHorizontal: 32,
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  emptyText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  clearFiltersBtn: {
+    marginTop: 6,
+    backgroundColor: Colors.accent,
+    borderRadius: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 9,
+  },
+  clearFiltersBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  loadingCenter: {
+    paddingTop: 48,
+    alignItems: 'center',
+  },
+  loadingMore: { marginVertical: 16 },
+
+  // ── Error ────────────────────────────────────────────────────
   errorContainer: {
     flex: 1,
     alignItems: 'center',

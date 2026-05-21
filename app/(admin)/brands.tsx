@@ -23,10 +23,11 @@ import { useFocusEffect, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { brandsService, Brand } from '../../src/services/brands.service';
+import { Colors } from '../../src/constants/colors';
 
-const ADMIN_BG = '#37474F';
-const ADMIN_ACCENT = '#FDC010';
-const BORDER = '#CFD8DC';
+const ADMIN_BG = Colors.tabBarBg;
+const ADMIN_ACCENT = Colors.accent;
+const BORDER = Colors.border;
 
 type SortMode = 'az' | 'za' | 'custom';
 

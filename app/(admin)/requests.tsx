@@ -27,8 +27,8 @@ import { formatDateES } from '../../src/utils/formatDate';
 import { useFocusEffect, router } from 'expo-router';
 
 const { width, height } = Dimensions.get('window');
-const ADMIN_BG = '#37474F';
-const ADMIN_ACCENT = '#FDC010';
+const ADMIN_BG = Colors.tabBarBg;
+const ADMIN_ACCENT = Colors.accent;
 
 interface SellerRequest {
   _id: string;

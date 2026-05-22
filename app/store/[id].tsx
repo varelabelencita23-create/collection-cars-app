@@ -39,7 +39,7 @@ import { RatingPicker } from '../../src/components/ui/RatingPicker';
 import { useAuthStore } from '../../src/store/authStore';
 
 const { width } = Dimensions.get('window');
-const BANNER_HEIGHT = 170;
+const BANNER_HEIGHT = 220;
 
 export default function StoreScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -146,16 +146,30 @@ export default function StoreScreen() {
   // ─── ListHeaderComponent ──────────────────────────────────────
   const ListHeader = (
     <View>
-      {/* Banner */}
-      {si?.bannerImage ? (
-        <Image
-          source={{ uri: si.bannerImage }}
-          style={styles.bannerImage}
-          resizeMode="cover"
+      {/* Banner hero with gradient overlay */}
+      <View style={styles.bannerWrap}>
+        {si?.bannerImage ? (
+          <Image
+            source={{ uri: si.bannerImage }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+          />
+        ) : (
+          <LinearGradient
+            colors={[Colors.primaryDeep, Colors.headerBg, Colors.primaryMid]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+        {/* Bottom fade to surface — creates seamless hero blend */}
+        <LinearGradient
+          colors={['transparent', 'rgba(255,255,255,0.55)', Colors.surface]}
+          locations={[0, 0.7, 1]}
+          style={styles.bannerBottomFade}
+          pointerEvents="none"
         />
-      ) : (
-        <View style={styles.bannerPlaceholder} />
-      )}
+      </View>
 
       {/* Hero */}
       <View style={styles.heroSection}>
@@ -546,11 +560,17 @@ const styles = StyleSheet.create({
   },
 
   // ── Banner ──────────────────────────────────────────────────
-  bannerImage: { width: '100%', height: BANNER_HEIGHT },
-  bannerPlaceholder: {
+  bannerWrap: {
     width: '100%',
-    height: 80,
-    backgroundColor: Colors.headerBg,
+    height: BANNER_HEIGHT,
+    overflow: 'hidden',
+  },
+  bannerBottomFade: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 90,
   },
 
   // ── Hero ────────────────────────────────────────────────────
@@ -563,12 +583,17 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.divider,
   },
   avatarWrapper: {
-    marginTop: -44,
+    marginTop: -52,
     borderRadius: 50,
     borderWidth: 3,
     borderColor: Colors.accent,
     padding: 3,
     backgroundColor: Colors.surface,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    elevation: 6,
   },
   avatar: { width: 80, height: 80, borderRadius: 40 },
   avatarFallback: {

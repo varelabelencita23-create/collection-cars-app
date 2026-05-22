@@ -820,12 +820,6 @@ export default function SellerProfileScreen() {
             label="Favoritos"
             onPress={() => router.push('/(seller)/favorites')}
           />
-          <View style={styles.rowDivider} />
-          <ProfileRow
-            icon="notifications-outline"
-            label="Notificaciones"
-            value="Próximamente"
-          />
         </View>
 
         {/* Logout */}

@@ -45,6 +45,13 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
   const brandName = brand?.name ?? '';
   const inStock = product.stock > 0;
 
+  const CONDITION_MAP: Record<string, { label: string; bg: string }> = {
+    nuevo:   { label: 'Nuevo',    bg: 'rgba(34,197,94,0.88)' },
+    sin_uso: { label: 'Sin uso',  bg: 'rgba(59,130,246,0.88)' },
+    usado:   { label: 'Usado',    bg: 'rgba(245,158,11,0.88)' },
+  };
+  const conditionMeta = product.condition ? CONDITION_MAP[product.condition] : null;
+
   return (
     <Animated.View style={[styles.card, { width: CARD_WIDTH }, { opacity, transform: [{ translateY }] }]}>
       <TouchableOpacity
@@ -76,6 +83,13 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
             style={styles.imageBottomGrad}
             pointerEvents="none"
           />
+
+          {/* Condition chip */}
+          {conditionMeta ? (
+            <View style={[styles.conditionChip, { backgroundColor: conditionMeta.bg }]}>
+              <Text style={styles.conditionText}>{conditionMeta.label}</Text>
+            </View>
+          ) : null}
 
           <TouchableOpacity
             style={styles.heartBtn}
@@ -162,6 +176,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.surfaceElevated,
+  },
+  conditionChip: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  conditionText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#fff',
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
   },
   heartBtn: {
     position: 'absolute',

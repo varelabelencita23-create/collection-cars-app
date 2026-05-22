@@ -59,7 +59,7 @@ export function useSellerRequest() {
       }
 
       await api.post('/seller-requests', fd, {
-        timeout: 60000,
+        timeout: 120000,
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 

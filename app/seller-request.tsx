@@ -152,7 +152,7 @@ export default function SellerRequestScreen() {
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      quality: 0.85,
+      quality: 0.7,
     });
     if (!result.canceled && result.assets[0]) setter(result.assets[0]);
   };
@@ -165,7 +165,7 @@ export default function SellerRequestScreen() {
     }
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['images'],
-      quality: 0.85,
+      quality: 0.7,
     });
     if (!result.canceled && result.assets[0]) setter(result.assets[0]);
   };
@@ -217,7 +217,7 @@ export default function SellerRequestScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.container, { paddingTop: insets.top }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <StatusBar backgroundColor={HDR_BG} barStyle="light-content" />
 
@@ -488,7 +488,10 @@ export default function SellerRequestScreen() {
             android_ripple={{ color: 'rgba(0,0,0,0.15)', borderless: false }}
           >
             {loading ? (
-              <ActivityIndicator size="small" color={DARK} />
+              <>
+                <ActivityIndicator size="small" color={DARK} />
+                <Text style={styles.submitText}>Subiendo archivos...</Text>
+              </>
             ) : (
               <>
                 <Ionicons

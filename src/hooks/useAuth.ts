@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../store/authStore';
 import { authService, LoginPayload, RegisterPayload } from '../services/auth.service';
 import { usersService } from '../services/users.service';
@@ -8,13 +9,13 @@ export function useAuth() {
   const { setAuth, logout: storeLogout, updateUser, isLoading, setLoading } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [pendingPhone, setPendingPhone] = useState(false);
+  const queryClient = useQueryClient();
 
   const login = async (payload: LoginPayload) => {
     setLoading(true);
     setError(null);
     try {
-      const response = await authService.login(payload);
-      const { user, token } = response;
+      const { user, token } = await authService.login(payload);
       setAuth(user, token);
       redirectByRole(user.role);
     } catch (err: unknown) {
@@ -42,11 +43,9 @@ export function useAuth() {
     setLoading(true);
     setError(null);
     try {
-      const response = await authService.googleAuth(idToken);
-      const { user, token, requiresPhone } = response;
+      const { user, token, requiresPhone } = await authService.googleAuth(idToken);
       setAuth(user, token);
       if (requiresPhone) {
-        // Token is saved; show phone modal before redirecting
         setPendingPhone(true);
       } else {
         redirectByRole(user.role);
@@ -81,8 +80,9 @@ export function useAuth() {
   };
 
   const logout = async () => {
-    await authService.logout();
+    try { await authService.logout(); } catch {}
     storeLogout();
+    queryClient.clear();
     router.replace('/(auth)/welcome');
   };
 

@@ -8,11 +8,13 @@ import {
   useWindowDimensions,
   Animated,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/colors';
-import { Product, SellerRef } from '../../services/products.service';
+import { Product, SellerRef, BrandRef } from '../../services/products.service';
 import { formatPrice } from '../../utils/formatPrice';
+import { StarRating } from '../ui/StarRating';
 
 interface ProductCardProps {
   product: Product;
@@ -37,8 +39,10 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
   const translateY = mountAnim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
 
   const seller = product.seller as SellerRef;
+  const brand = product.brand as BrandRef;
   const sellerLogoUri = seller?.storeInfo?.bannerImage ?? seller?.avatar;
   const sellerDisplayName = seller?.storeInfo?.storeName ?? seller?.name ?? '';
+  const brandName = brand?.name ?? '';
   const inStock = product.stock > 0;
 
   return (
@@ -65,6 +69,14 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
               <Ionicons name="car-outline" size={38} color={Colors.primaryLight} />
             </View>
           )}
+
+          {/* Subtle bottom gradient on image */}
+          <LinearGradient
+            colors={['transparent', 'rgba(10,25,18,0.18)']}
+            style={styles.imageBottomGrad}
+            pointerEvents="none"
+          />
+
           <TouchableOpacity
             style={styles.heartBtn}
             onPress={() => onFavoriteToggle?.(product._id)}
@@ -73,12 +85,12 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
             <Ionicons
               name={isFavorite ? 'heart' : 'heart-outline'}
               size={17}
-              color={isFavorite ? Colors.favorite : Colors.primaryLight}
+              color={isFavorite ? Colors.favorite : Colors.textLight}
             />
           </TouchableOpacity>
         </View>
 
-        {/* Seller strip — below product image */}
+        {/* Seller strip */}
         <View style={styles.sellerStrip}>
           {sellerLogoUri ? (
             <Image source={{ uri: sellerLogoUri }} style={styles.sellerLogo} resizeMode="cover" />
@@ -87,12 +99,24 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
               <Ionicons name="storefront-outline" size={10} color={Colors.textSecondary} />
             </View>
           )}
-          <Text style={styles.sellerName} numberOfLines={1}>{sellerDisplayName}</Text>
-          <Ionicons name="chevron-forward" size={10} color={Colors.primaryLight} />
+          <View style={styles.sellerInfo}>
+            <Text style={styles.sellerName} numberOfLines={1}>{sellerDisplayName}</Text>
+            {(seller?.averageRating ?? 0) > 0 ? (
+              <StarRating
+                rating={seller.averageRating!}
+                totalReviews={seller.totalReviews}
+                size="sm"
+                showCount={false}
+              />
+            ) : null}
+          </View>
         </View>
 
         {/* Product info */}
         <View style={styles.info}>
+          {brandName ? (
+            <Text style={styles.brandName} numberOfLines={1}>{brandName}</Text>
+          ) : null}
           <Text style={styles.title} numberOfLines={2}>{product.title}</Text>
           <Text style={styles.price}>{formatPrice(product.price)}</Text>
           <View style={[styles.stockChip, inStock ? styles.stockIn : styles.stockOut]}>
@@ -109,13 +133,13 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
-    borderRadius: 16,
+    borderRadius: 18,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.09,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowColor: Colors.shadowGreen,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.11,
+    shadowRadius: 10,
+    elevation: 5,
     borderWidth: 1,
     borderColor: Colors.divider,
   },
@@ -126,6 +150,13 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceElevated,
   },
   image: { width: '100%', height: '100%' },
+  imageBottomGrad: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 32,
+  },
   imagePlaceholder: {
     flex: 1,
     alignItems: 'center',
@@ -139,16 +170,15 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: 'rgba(255,255,255,0.94)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: Colors.shadowNeutral,
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.10,
+    shadowOpacity: 0.12,
     shadowRadius: 3,
     elevation: 2,
   },
-  // Seller strip — between image and info
   sellerStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -164,18 +194,21 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.borderLight,
   },
   sellerLogoFallback: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: Colors.border,
+    backgroundColor: Colors.divider,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sellerName: {
+  sellerInfo: {
     flex: 1,
+    gap: 2,
+  },
+  sellerName: {
     fontSize: 10,
     fontWeight: '600',
     color: Colors.textSecondary,
@@ -185,6 +218,13 @@ const styles = StyleSheet.create({
     padding: 10,
     gap: 6,
     backgroundColor: Colors.surface,
+  },
+  brandName: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textLight,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
   },
   title: {
     fontSize: 12,
@@ -204,9 +244,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
-  stockIn: { backgroundColor: '#E8F5F0' },
-  stockOut: { backgroundColor: '#FDEDED' },
-  stockText: { fontSize: 10, fontWeight: '600' },
-  stockTextIn: { color: Colors.success },
+  stockIn:      { backgroundColor: Colors.successBg },
+  stockOut:     { backgroundColor: Colors.errorBg },
+  stockText:    { fontSize: 10, fontWeight: '600' },
+  stockTextIn:  { color: Colors.success },
   stockTextOut: { color: Colors.error },
 });

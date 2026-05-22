@@ -1,4 +1,4 @@
-import React, { useState, useRef, useContext } from 'react';
+import React, { useState, useRef, useContext, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Pressable,
   Modal,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +22,8 @@ import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { openWhatsApp } from '../../src/utils/openWhatsApp';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { StoreCard } from '../../src/components/store/StoreCard';
+import { StarRating } from '../../src/components/ui/StarRating';
+import { ratingsService, SellerRatingSummary } from '../../src/services/ratings.service';
 
 const { width } = Dimensions.get('window');
 const IMAGE_HEIGHT = Math.min(width * 0.9, 360);
@@ -47,12 +50,21 @@ export default function ProductDetailScreen() {
   const { favoriteIds, toggleFavorite } = useContext(FavoritesContext);
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [imageZoomVisible, setImageZoomVisible] = useState(false);
+  const [sellerRating, setSellerRating] = useState<SellerRatingSummary | null>(null);
   const whatsappScale = useRef(new Animated.Value(1)).current;
 
   const press = (a: Animated.Value) =>
     Animated.spring(a, { toValue: 0.95, useNativeDriver: true, friction: 8 }).start();
   const release = (a: Animated.Value) =>
     Animated.spring(a, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
+
+  // Fetch seller rating after product is known
+  useEffect(() => {
+    if (!product?.seller?._id) return;
+    ratingsService.getSellerRating(product.seller._id)
+      .then(setSellerRating)
+      .catch(() => {});
+  }, [product?.seller?._id]);
 
   if (loading) return <LoadingSpinner fullscreen />;
 
@@ -116,13 +128,18 @@ export default function ProductDetailScreen() {
       </Modal>
 
       {/* ── Header ─────────────────────────────────────────────────────── */}
-      <View style={styles.header}>
+      <LinearGradient
+        colors={Colors.headerGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.header}
+      >
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{product.title}</Text>
         <View style={{ width: 38 }} />
-      </View>
+      </LinearGradient>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -217,6 +234,21 @@ export default function ProductDetailScreen() {
             sellerAvatar={product.seller.storeInfo?.bannerImage ?? product.seller.avatar}
           />
 
+          {/* Seller rating */}
+          {sellerRating !== null ? (
+            <View style={styles.sellerRatingRow}>
+              <Ionicons name="storefront-outline" size={14} color={Colors.textSecondary} />
+              <Text style={styles.sellerRatingLabel}>Calificación del vendedor:</Text>
+              <StarRating
+                rating={sellerRating.averageRating}
+                totalReviews={sellerRating.totalReviews}
+                size="sm"
+                showCount
+                noReviewsLabel
+              />
+            </View>
+          ) : null}
+
           {/* Note */}
           <Text style={styles.note}>
             Nota: No hay pagos dentro de la aplicación. Los compradores se comunicarán con usted por WhatsApp.
@@ -293,11 +325,15 @@ const styles = StyleSheet.create({
 
   /* Header */
   header: {
-    backgroundColor: Colors.headerBg,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 12,
+    paddingVertical: 13,
+    shadowColor: Colors.shadowGreen,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 5,
   },
   headerBtn: {
     width: 40,
@@ -351,12 +387,23 @@ const styles = StyleSheet.create({
   thumb: {
     width: 64,
     height: 64,
-    borderRadius: 10,
+    borderRadius: 12,
     overflow: 'hidden',
     borderWidth: 2,
-    borderColor: Colors.border,
+    borderColor: Colors.borderLight,
+    shadowColor: Colors.shadowNeutral,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
   },
-  thumbActive: { borderColor: Colors.accent },
+  thumbActive: {
+    borderColor: Colors.accent,
+    borderWidth: 2.5,
+    shadowColor: Colors.accentDeep,
+    shadowOpacity: 0.25,
+    elevation: 4,
+  },
   thumbImage: { width: '100%', height: '100%' },
 
   /* Info */
@@ -373,16 +420,18 @@ const styles = StyleSheet.create({
     lineHeight: 28,
   },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  price: { fontSize: 22, fontWeight: '800', color: Colors.textPrimary },
+  price: { fontSize: 24, fontWeight: '800', color: Colors.primaryDark, letterSpacing: -0.4 },
   stockBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 5,
-    backgroundColor: '#E8F5E9',
+    backgroundColor: Colors.successBg,
     borderRadius: 100,
     paddingHorizontal: 12,
     paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: '#A8D5BD',
   },
   stockText: { fontSize: 12, fontWeight: '600', color: Colors.success },
   descLabel: {
@@ -395,6 +444,23 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     lineHeight: 22,
     marginTop: -4,
+  },
+  sellerRatingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.divider,
+  },
+  sellerRatingLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   note: {
     fontSize: 12,
@@ -438,10 +504,15 @@ const styles = StyleSheet.create({
     right: 0,
     backgroundColor: Colors.surface,
     borderTopWidth: 1,
-    borderTopColor: Colors.divider,
+    borderTopColor: Colors.borderLight,
     paddingTop: 12,
     paddingHorizontal: 16,
     gap: 6,
+    shadowColor: Colors.shadowGreen,
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 8,
   },
   whatsappBtn: {
     flexDirection: 'row',

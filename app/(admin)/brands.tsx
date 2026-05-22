@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
+import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 import { brandsService, Brand } from '../../src/services/brands.service';
 import { Colors } from '../../src/constants/colors';
 
@@ -43,8 +44,6 @@ async function pickImage(source: 'gallery' | 'camera'): Promise<string | null> {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.85,
-      allowsEditing: true,
-      aspect: [1, 1],
     });
     return result.canceled ? null : result.assets[0].uri;
   }
@@ -57,8 +56,6 @@ async function pickImage(source: 'gallery' | 'camera'): Promise<string | null> {
   const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],
     quality: 0.85,
-    allowsEditing: true,
-    aspect: [1, 1],
   });
   return result.canceled ? null : result.assets[0].uri;
 }
@@ -185,48 +182,13 @@ function BrandFormModal({
           </ScrollView>
         </KeyboardAvoidingView>
 
-        {showSourceModal ? (
-          <TouchableOpacity
-            style={form.sourceOverlay}
-            activeOpacity={1}
-            onPress={() => setShowSourceModal(false)}
-          >
-            <View style={form.sourceSheet}>
-              <Text style={form.sourceTitle}>Seleccionar imagen del logo</Text>
-              <TouchableOpacity
-                style={form.sourceAcceptBtn}
-                activeOpacity={0.8}
-                onPress={async () => {
-                  setShowSourceModal(false);
-                  const uri = await pickImage('gallery');
-                  if (uri) setIconUri(uri);
-                }}
-              >
-                <Ionicons name="images-outline" size={20} color={ADMIN_BG} />
-                <Text style={form.sourceAcceptText}>Galería</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={form.sourceAcceptBtn}
-                activeOpacity={0.8}
-                onPress={async () => {
-                  setShowSourceModal(false);
-                  const uri = await pickImage('camera');
-                  if (uri) setIconUri(uri);
-                }}
-              >
-                <Ionicons name="camera-outline" size={20} color={ADMIN_BG} />
-                <Text style={form.sourceAcceptText}>Cámara</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={form.sourceCancelBtn}
-                activeOpacity={0.8}
-                onPress={() => setShowSourceModal(false)}
-              >
-                <Text style={form.sourceCancelText}>Cancelar</Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        ) : null}
+        <ImagePickerSheet
+          visible={showSourceModal}
+          title="Logo de la marca"
+          onGallery={async () => { setShowSourceModal(false); const uri = await pickImage('gallery'); if (uri) setIconUri(uri); }}
+          onCamera={async () => { setShowSourceModal(false); const uri = await pickImage('camera'); if (uri) setIconUri(uri); }}
+          onClose={() => setShowSourceModal(false)}
+        />
       </View>
     </Modal>
   );
@@ -616,26 +578,6 @@ export default function BrandsScreen() {
 
       {SortBar}
 
-      {sortMode === 'custom' && orderDirty && (
-        <View style={[styles.saveOrderContainer, { bottom: insets.bottom + 16 }]}>
-          <TouchableOpacity
-            style={[styles.saveOrderBtn, savingOrder && { opacity: 0.65 }]}
-            onPress={handleSaveOrder}
-            disabled={savingOrder}
-            activeOpacity={0.8}
-          >
-            {savingOrder ? (
-              <ActivityIndicator size="small" color={ADMIN_BG} />
-            ) : (
-              <>
-                <Ionicons name="save-outline" size={20} color={ADMIN_BG} />
-                <Text style={styles.saveOrderText}>Guardar orden</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      )}
-
       {loading ? (
         <LoadingSpinner fullscreen />
       ) : sortMode === 'custom' ? (
@@ -690,6 +632,27 @@ export default function BrandsScreen() {
           )}
           ListEmptyComponent={ListEmpty}
         />
+      )}
+
+      {/* Save order button — rendered last so it appears above FlatList on Android */}
+      {sortMode === 'custom' && orderDirty && (
+        <View style={[styles.saveOrderContainer, { bottom: insets.bottom + 16 }]}>
+          <TouchableOpacity
+            style={[styles.saveOrderBtn, savingOrder && { opacity: 0.65 }]}
+            onPress={handleSaveOrder}
+            disabled={savingOrder}
+            activeOpacity={0.8}
+          >
+            {savingOrder ? (
+              <ActivityIndicator size="small" color={ADMIN_BG} />
+            ) : (
+              <>
+                <Ionicons name="save-outline" size={20} color={ADMIN_BG} />
+                <Text style={styles.saveOrderText}>Guardar orden</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
       )}
     </View>
   );
@@ -821,7 +784,7 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 17, fontWeight: '700', color: '#37474F' },
   emptySubtitle: { fontSize: 14, color: '#546E7A', textAlign: 'center', lineHeight: 22 },
 
-  saveOrderContainer: { position: 'absolute', left: 16, right: 16 },
+  saveOrderContainer: { position: 'absolute', left: 16, right: 16, zIndex: 10, elevation: 10 },
   saveOrderBtn: {
     backgroundColor: ADMIN_ACCENT,
     borderRadius: 14,

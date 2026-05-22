@@ -11,7 +11,6 @@ interface GlobalHeaderProps {
 }
 
 function getGreeting(): string {
-  // Ecuador is UTC-5, no daylight saving
   const now = new Date();
   const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
   const hour = new Date(utcMs - 5 * 3_600_000).getHours();
@@ -26,12 +25,12 @@ export function GlobalHeader({ user, profileRoute }: GlobalHeaderProps) {
 
   return (
     <LinearGradient
-      colors={['#124734', '#0D3525']}
+      colors={Colors.headerGradient}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 0 }}
       style={styles.container}
     >
-      {/* Gold accent line */}
+      {/* Gold accent line at bottom */}
       <View style={styles.accentBar} />
 
       <View style={styles.left}>
@@ -52,6 +51,8 @@ export function GlobalHeader({ user, profileRoute }: GlobalHeaderProps) {
             <Ionicons name="person" size={20} color={Colors.white} />
           </View>
         )}
+        {/* Small gold dot indicator */}
+        <View style={styles.onlineDot} />
       </TouchableOpacity>
     </LinearGradient>
   );
@@ -64,7 +65,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingTop: 16,
-    paddingBottom: 14,
+    paddingBottom: 16,
   },
   accentBar: {
     position: 'absolute',
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
     right: 0,
     height: 2,
     backgroundColor: Colors.accent,
-    opacity: 0.35,
+    opacity: 0.32,
   },
   left: {
     flex: 1,
@@ -83,24 +84,24 @@ const styles = StyleSheet.create({
   greeting: {
     fontSize: 12,
     fontWeight: '500',
-    color: 'rgba(255,255,255,0.6)',
+    color: 'rgba(255,255,255,0.60)',
     letterSpacing: 0.3,
   },
   name: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
     color: Colors.white,
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
   },
   avatarBtn: {
     borderRadius: 24,
     borderWidth: 2.5,
     borderColor: Colors.accent,
     shadowColor: Colors.accent,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.45,
+    shadowRadius: 8,
+    elevation: 5,
   },
   avatar: {
     width: 42,
@@ -111,8 +112,19 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: Colors.glassWhite,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  onlineDot: {
+    position: 'absolute',
+    bottom: 1,
+    right: 1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: Colors.success,
+    borderWidth: 1.5,
+    borderColor: Colors.primaryDark,
   },
 });

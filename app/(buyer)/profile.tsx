@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../../src/constants/colors';
+import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 import { useAuth } from '../../src/hooks/useAuth';
 import { useAuthStore } from '../../src/store/authStore';
 import { usersService } from '../../src/services/users.service';
@@ -79,6 +80,7 @@ export default function ProfileScreen() {
   const [editPhone, setEditPhone] = useState('');
   const [editAvatar, setEditAvatar] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showPickerSheet, setShowPickerSheet] = useState(false);
 
   const handleLogout = () => {
     Alert.alert(
@@ -99,44 +101,34 @@ export default function ProfileScreen() {
     setEditVisible(true);
   };
 
-  const pickAvatar = () => {
-    Alert.alert('Foto de perfil', 'Elegí de dónde subir la foto', [
-      {
-        text: 'Galería',
-        onPress: async () => {
-          const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (status !== 'granted') {
-            Alert.alert('Permiso necesario', 'Permitir acceso a la galería para cambiar la foto.');
-            return;
-          }
-          const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.85,
-          });
-          if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
-        },
-      },
-      {
-        text: 'Cámara',
-        onPress: async () => {
-          const { status } = await ImagePicker.requestCameraPermissionsAsync();
-          if (status !== 'granted') {
-            Alert.alert('Permiso necesario', 'Permitir acceso a la cámara para tomar una foto.');
-            return;
-          }
-          const result = await ImagePicker.launchCameraAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.85,
-          });
-          if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
-        },
-      },
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
+  const pickAvatar = () => setShowPickerSheet(true);
+
+  const handlePickGallery = async () => {
+    setShowPickerSheet(false);
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso necesario', 'Permitir acceso a la galería para cambiar la foto.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+    });
+    if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
+  };
+
+  const handlePickCamera = async () => {
+    setShowPickerSheet(false);
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso necesario', 'Permitir acceso a la cámara para tomar una foto.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+    });
+    if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
   };
 
   const handleSave = async () => {
@@ -173,7 +165,12 @@ export default function ProfileScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
 
-      <View style={styles.header}>
+      <LinearGradient
+        colors={Colors.headerGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.header}
+      >
         <TouchableOpacity
           style={styles.homeBtn}
           onPress={() => router.navigate('/(buyer)/home' as any)}
@@ -183,11 +180,18 @@ export default function ProfileScreen() {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Perfil</Text>
         <View style={styles.homeBtn} />
-      </View>
+      </LinearGradient>
 
       {/* Edit profile modal */}
       <Modal visible={editVisible} animationType="slide" transparent onRequestClose={() => setEditVisible(false)}>
         <View style={styles.modalOverlay}>
+          <ImagePickerSheet
+            visible={showPickerSheet}
+            title="Foto de perfil"
+            onGallery={handlePickGallery}
+            onCamera={handlePickCamera}
+            onClose={() => setShowPickerSheet(false)}
+          />
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.modalSheet}
@@ -276,7 +280,7 @@ export default function ProfileScreen() {
       >
         {/* Profile card */}
         <LinearGradient
-          colors={['#124734', '#0E3828', '#0B2D20']}
+          colors={Colors.headerGradient}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.profileCard}
@@ -413,11 +417,15 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: {
-    backgroundColor: Colors.headerBg,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingVertical: 14,
+    shadowColor: Colors.primaryDeep,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 4,
   },
   homeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
@@ -429,10 +437,10 @@ const styles = StyleSheet.create({
     paddingVertical: 34,
     paddingHorizontal: 24,
     gap: 8,
-    shadowColor: '#000',
+    shadowColor: Colors.primaryDeep,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.22,
-    shadowRadius: 14,
+    shadowOpacity: 0.30,
+    shadowRadius: 16,
     elevation: 8,
     overflow: 'hidden',
   },
@@ -486,11 +494,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     borderWidth: 1.5,
-    borderColor: 'rgba(212,169,55,0.5)',
+    borderColor: 'rgba(240,172,0,0.40)',
     borderRadius: 100,
     paddingHorizontal: 14,
     paddingVertical: 5,
-    backgroundColor: 'rgba(212,169,55,0.12)',
+    backgroundColor: 'rgba(240,172,0,0.12)',
   },
   roleText: { color: Colors.accent, fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
   since: { fontSize: 12, color: 'rgba(255,255,255,0.5)', fontStyle: 'italic', marginTop: 4 },

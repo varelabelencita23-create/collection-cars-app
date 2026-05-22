@@ -21,6 +21,7 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +33,9 @@ import { openWhatsApp } from '../../src/utils/openWhatsApp';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { ProductCard } from '../../src/components/product/ProductCard';
 import { CategoryChips } from '../../src/components/product/CategoryChips';
+import { StarRating } from '../../src/components/ui/StarRating';
+import { RatingPicker } from '../../src/components/ui/RatingPicker';
+import { useAuthStore } from '../../src/store/authStore';
 
 const { width } = Dimensions.get('window');
 const BANNER_HEIGHT = 170;
@@ -41,6 +45,11 @@ export default function StoreScreen() {
   const insets = useSafeAreaInsets();
   const { store, loading: storeLoading, error } = useStore(id ?? '');
   const { favoriteIds, toggleFavorite } = useContext(FavoritesContext);
+  const { user } = useAuthStore();
+
+  // Live rating state — updated when user submits a rating
+  const [liveRating, setLiveRating] = useState<number | null>(null);
+  const [liveTotalReviews, setLiveTotalReviews] = useState<number | null>(null);
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
@@ -120,7 +129,10 @@ export default function StoreScreen() {
   const hasPhone = !!store.phone;
   const hasCatalog = !!si?.catalogPdfUrl;
   const hasContact = hasWhatsApp || hasInstagram || hasFacebook || hasPhone;
-  const hasRating = (store.totalReviews ?? 0) > 0;
+  const displayRating = liveRating ?? store.averageRating ?? 0;
+  const displayTotalReviews = liveTotalReviews ?? store.totalReviews ?? 0;
+  const hasRating = displayTotalReviews > 0;
+  const isSelf = user?.id === store._id;
 
   const contactItems = [
     hasWhatsApp && { key: 'wa' },
@@ -133,9 +145,9 @@ export default function StoreScreen() {
   const ListHeader = (
     <View>
       {/* Banner */}
-      {si?.bannerImage ?? si?.promoImage ? (
+      {si?.bannerImage ? (
         <Image
-          source={{ uri: (si.bannerImage ?? si.promoImage)! }}
+          source={{ uri: si.bannerImage }}
           style={styles.bannerImage}
           resizeMode="cover"
         />
@@ -160,27 +172,28 @@ export default function StoreScreen() {
         <Text style={styles.storeName}>{storeName}</Text>
         <Text style={styles.since}>Vendedor de confianza desde {sinceYear}</Text>
 
-        {/* Rating badge */}
-        {hasRating && (
-          <View style={styles.ratingRow}>
-            {[1, 2, 3, 4, 5].map((star) => (
-              <Ionicons
-                key={star}
-                name={
-                  star <= Math.round(store.averageRating ?? 0)
-                    ? 'star'
-                    : 'star-outline'
-                }
-                size={14}
-                color={Colors.accent}
-              />
-            ))}
-            <Text style={styles.ratingText}>
-              {(store.averageRating ?? 0).toFixed(1)} ({store.totalReviews}{' '}
-              {store.totalReviews === 1 ? 'reseña' : 'reseñas'})
-            </Text>
+        {/* Rating display */}
+        <StarRating
+          rating={displayRating}
+          totalReviews={displayTotalReviews}
+          size="md"
+          showCount
+          noReviewsLabel
+        />
+
+        {/* Rating picker — shown if user is authenticated and not the store owner */}
+        {user && !isSelf ? (
+          <View style={styles.ratingPickerWrap}>
+            <RatingPicker
+              sellerId={store._id}
+              isSelf={isSelf}
+              onRated={(avg, count) => {
+                setLiveRating(avg);
+                setLiveTotalReviews(count);
+              }}
+            />
           </View>
-        )}
+        ) : null}
       </View>
 
       {/* About */}
@@ -394,7 +407,12 @@ export default function StoreScreen() {
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
 
       {/* Sticky header */}
-      <View style={styles.header}>
+      <LinearGradient
+        colors={Colors.headerGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.header}
+      >
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
           <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
@@ -402,7 +420,7 @@ export default function StoreScreen() {
           {storeName}
         </Text>
         <View style={{ width: 38 }} />
-      </View>
+      </LinearGradient>
 
       {/* Paginated product FlatList — ListHeaderComponent holds all store info + filters */}
       <FlatList
@@ -454,11 +472,15 @@ const styles = StyleSheet.create({
 
   // ── Header ──────────────────────────────────────────────────
   header: {
-    backgroundColor: Colors.headerBg,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 12,
+    paddingVertical: 13,
+    shadowColor: Colors.shadowGreen,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 5,
   },
   headerBtn: {
     width: 38,
@@ -515,6 +537,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   since: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center' },
+  ratingPickerWrap: {
+    marginTop: 14,
+    width: '100%',
+    paddingHorizontal: 16,
+  },
   ratingRow: {
     flexDirection: 'row',
     alignItems: 'center',

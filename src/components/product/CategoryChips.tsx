@@ -6,6 +6,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { PRODUCT_CATEGORIES } from '../../constants/categories';
 import { Colors } from '../../constants/colors';
 
@@ -24,13 +25,11 @@ export function CategoryChips({ selected, onChange }: Props) {
       contentContainerStyle={styles.container}
       keyboardShouldPersistTaps="handled"
     >
-      {/* "Todos" chip */}
       <ChipItem
         label={ALL_LABEL}
         isActive={selected === null}
         onPress={() => onChange(null)}
       />
-
       {PRODUCT_CATEGORIES.map((cat) => (
         <ChipItem
           key={cat}
@@ -54,14 +53,25 @@ function ChipItem({
 }) {
   return (
     <TouchableOpacity
-      style={[styles.chip, isActive && styles.chipActive]}
       onPress={onPress}
       activeOpacity={0.72}
+      style={[styles.chipOuter, isActive && styles.chipOuterActive]}
     >
-      {isActive && <View style={styles.dot} />}
-      <Text style={[styles.label, isActive && styles.labelActive]} numberOfLines={1}>
-        {label}
-      </Text>
+      {isActive ? (
+        <LinearGradient
+          colors={[Colors.primaryMid, Colors.primaryDark, Colors.primaryDeep]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.chipInner}
+        >
+          <View style={styles.dot} />
+          <Text style={[styles.label, styles.labelActive]} numberOfLines={1}>{label}</Text>
+        </LinearGradient>
+      ) : (
+        <View style={styles.chipInnerInactive}>
+          <Text style={styles.label} numberOfLines={1}>{label}</Text>
+        </View>
+      )}
     </TouchableOpacity>
   );
 }
@@ -69,40 +79,59 @@ function ChipItem({
 const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 8,
+    paddingVertical: 8,
+    gap: 7,
     flexDirection: 'row',
     alignItems: 'center',
   },
-  chip: {
+  chipOuter: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    shadowColor: Colors.shadowNeutral,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  chipOuterActive: {
+    shadowColor: Colors.shadowGreen,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 5,
+    elevation: 3,
+  },
+  chipInner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
   },
-  chipActive: {
-    backgroundColor: Colors.accent,
-    borderColor: Colors.accent,
+  chipInnerInactive: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    backgroundColor: Colors.surface,
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
+    borderRadius: 20,
   },
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.primaryDark,
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: Colors.accent,
   },
   label: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: Colors.textSecondary,
     letterSpacing: 0.1,
   },
   labelActive: {
-    color: Colors.primaryDark,
+    color: Colors.white,
     fontWeight: '700',
   },
 });

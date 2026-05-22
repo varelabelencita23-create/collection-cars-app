@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSellerRequest, SellerRequestFormData } from '../src/hooks/useSellerRequest';
 import { useAuthStore } from '../src/store/authStore';
 import { Colors } from '../src/constants/colors';
+import { ImagePickerSheet } from '../src/components/ui/ImagePickerSheet';
 
 const { width } = Dimensions.get('window');
 
@@ -131,6 +132,8 @@ export default function SellerRequestScreen() {
   // UI
   const [focused, setFocused]   = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [showPickerSheet, setShowPickerSheet] = useState(false);
+  const pickerSetterRef = useRef<((a: ImagePicker.ImagePickerAsset) => void) | null>(null);
 
   const f = (field: string) => [
     styles.input,
@@ -149,7 +152,6 @@ export default function SellerRequestScreen() {
     }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
       quality: 0.85,
     });
     if (!result.canceled && result.assets[0]) setter(result.assets[0]);
@@ -163,18 +165,24 @@ export default function SellerRequestScreen() {
     }
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
       quality: 0.85,
     });
     if (!result.canceled && result.assets[0]) setter(result.assets[0]);
   };
 
   const showPicker = (setter: (a: ImagePicker.ImagePickerAsset) => void) => {
-    Alert.alert('Agregar foto', 'Elegí cómo querés agregar la foto', [
-      { text: 'Elegir de galería', onPress: () => pickFromLibrary(setter) },
-      { text: 'Tomar foto',        onPress: () => pickFromCamera(setter) },
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
+    pickerSetterRef.current = setter;
+    setShowPickerSheet(true);
+  };
+
+  const handlePickerGallery = async () => {
+    setShowPickerSheet(false);
+    if (pickerSetterRef.current) await pickFromLibrary(pickerSetterRef.current);
+  };
+
+  const handlePickerCamera = async () => {
+    setShowPickerSheet(false);
+    if (pickerSetterRef.current) await pickFromCamera(pickerSetterRef.current);
   };
 
   // ── Validation & submit ─────────────────────────────────────────────────────
@@ -212,6 +220,14 @@ export default function SellerRequestScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <StatusBar backgroundColor={HDR_BG} barStyle="light-content" />
+
+      <ImagePickerSheet
+        visible={showPickerSheet}
+        title="Agregar foto"
+        onGallery={handlePickerGallery}
+        onCamera={handlePickerCamera}
+        onClose={() => setShowPickerSheet(false)}
+      />
 
       {/* Header */}
       <View style={styles.header}>

@@ -21,7 +21,7 @@ export function StoreCard({ sellerId, sellerName, sellerAvatar }: StoreCardProps
         <Image source={{ uri: sellerAvatar }} style={styles.avatar} />
       ) : (
         <View style={styles.avatarPlaceholder}>
-          <Ionicons name="person" size={22} color={Colors.textLight} />
+          <Ionicons name="storefront-outline" size={22} color={Colors.primaryMid} />
         </View>
       )}
 
@@ -30,10 +30,12 @@ export function StoreCard({ sellerId, sellerName, sellerAvatar }: StoreCardProps
           <Text style={styles.name} numberOfLines={1}>{sellerName}</Text>
           <Ionicons name="checkmark-circle" size={15} color={Colors.accent} />
         </View>
-        <Text style={styles.subtitle}>Ver tienda</Text>
+        <Text style={styles.subtitle}>Ver tienda →</Text>
       </View>
 
-      <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
+      <View style={styles.chevronWrap}>
+        <Ionicons name="chevron-forward" size={16} color={Colors.primaryMid} />
+      </View>
     </TouchableOpacity>
   );
 }
@@ -43,29 +45,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: Colors.borderLight,
     gap: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowColor: Colors.shadowGreen,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 3,
   },
   avatar: {
     width: 46,
     height: 46,
     borderRadius: 23,
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
   },
   avatarPlaceholder: {
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: Colors.divider,
+    backgroundColor: Colors.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
   },
   info: { flex: 1 },
   nameRow: {
@@ -81,7 +87,16 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 12,
-    color: Colors.textSecondary,
+    color: Colors.primaryMid,
     marginTop: 2,
+    fontWeight: '500',
+  },
+  chevronWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

@@ -27,7 +27,7 @@ export function SearchBar({
   return (
     <View style={[styles.container, style]}>
       <View style={styles.inputRow}>
-        <Ionicons name="search-outline" size={18} color={Colors.textLight} style={styles.icon} />
+        <Ionicons name="search-outline" size={18} color={Colors.primaryMid} style={styles.icon} />
         <TextInput
           style={styles.input}
           value={value}
@@ -49,7 +49,7 @@ export function SearchBar({
         <>
           <View style={styles.divider} />
           <TouchableOpacity onPress={onFilterPress} style={styles.filterBtn} activeOpacity={0.7}>
-            <Ionicons name="options-outline" size={20} color={Colors.primaryMid} />
+            <Ionicons name="options-outline" size={20} color={Colors.primaryDark} />
           </TouchableOpacity>
         </>
       )}
@@ -62,16 +62,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: Colors.border,
+    borderColor: Colors.borderLight,
     paddingHorizontal: 14,
     height: 50,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowColor: Colors.shadowGreen,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 6,
+    elevation: 3,
   },
   inputRow: {
     flex: 1,

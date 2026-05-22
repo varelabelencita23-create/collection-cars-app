@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../constants/colors';
 import { LoadingSpinner } from '../components/ui/LoadingSpinner';
+import { ImagePickerSheet } from '../components/ui/ImagePickerSheet';
 import { productsService, Product } from '../services/products.service';
 import { brandsService, Brand } from '../services/brands.service';
 import { formatPrice } from '../utils/formatPrice';
@@ -81,24 +82,25 @@ function EditProductModal({
   const [pickerVisible, setPickerVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPickerSheet, setShowPickerSheet] = useState(false);
 
   // Photo state
   const [keptImages, setKeptImages] = useState<string[]>(product.images ?? []);
   const [newPhotos, setNewPhotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const totalPhotos = keptImages.length + newPhotos.length;
 
-  const pickNewPhoto = () => {
-    Alert.alert('Agregar foto', '', [
-      { text: 'Galería', onPress: async () => {
-        const asset = await pickImageFromSource('library');
-        if (asset) setNewPhotos(prev => [...prev, asset]);
-      }},
-      { text: 'Cámara', onPress: async () => {
-        const asset = await pickImageFromSource('camera');
-        if (asset) setNewPhotos(prev => [...prev, asset]);
-      }},
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
+  const pickNewPhoto = () => setShowPickerSheet(true);
+
+  const handlePhotoGallery = async () => {
+    setShowPickerSheet(false);
+    const asset = await pickImageFromSource('library');
+    if (asset) setNewPhotos(prev => [...prev, asset]);
+  };
+
+  const handlePhotoCamera = async () => {
+    setShowPickerSheet(false);
+    const asset = await pickImageFromSource('camera');
+    if (asset) setNewPhotos(prev => [...prev, asset]);
   };
 
   const currentBrandLabel = selectedBrand?.name
@@ -157,6 +159,14 @@ function EditProductModal({
           <Text style={em.headerTitle}>Editar producto</Text>
           <View style={{ width: 34 }} />
         </View>
+
+        <ImagePickerSheet
+          visible={showPickerSheet}
+          title="Añadir foto del producto"
+          onGallery={handlePhotoGallery}
+          onCamera={handlePhotoCamera}
+          onClose={() => setShowPickerSheet(false)}
+        />
 
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView

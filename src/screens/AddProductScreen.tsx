@@ -23,6 +23,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../constants/colors';
+import { ImagePickerSheet } from '../components/ui/ImagePickerSheet';
 import { productsService } from '../services/products.service';
 import { brandsService, Brand } from '../services/brands.service';
 import { useAuthStore } from '../store/authStore';
@@ -89,6 +90,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
   const [photos, setPhotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPickerSheet, setShowPickerSheet] = useState(false);
 
   useEffect(() => {
     setBrandsLoading(true);
@@ -113,23 +115,19 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
       Alert.alert('Límite alcanzado', `Podés agregar hasta ${MAX_PHOTOS} fotos.`);
       return;
     }
-    Alert.alert('Añadir foto', undefined, [
-      {
-        text: 'Galería',
-        onPress: async () => {
-          const asset = await pickFromGallery();
-          if (asset) setPhotos(prev => [...prev, asset].slice(0, MAX_PHOTOS));
-        },
-      },
-      {
-        text: 'Cámara',
-        onPress: async () => {
-          const asset = await pickFromCamera();
-          if (asset) setPhotos(prev => [...prev, asset].slice(0, MAX_PHOTOS));
-        },
-      },
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
+    setShowPickerSheet(true);
+  };
+
+  const handlePhotoGallery = async () => {
+    setShowPickerSheet(false);
+    const asset = await pickFromGallery();
+    if (asset) setPhotos(prev => [...prev, asset].slice(0, MAX_PHOTOS));
+  };
+
+  const handlePhotoCamera = async () => {
+    setShowPickerSheet(false);
+    const asset = await pickFromCamera();
+    if (asset) setPhotos(prev => [...prev, asset].slice(0, MAX_PHOTOS));
   };
 
   const removePhoto = (index: number) => {
@@ -396,6 +394,14 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
           </Pressable>
         </Animated.View>
       </ScrollView>
+
+      <ImagePickerSheet
+        visible={showPickerSheet}
+        title="Añadir foto del producto"
+        onGallery={handlePhotoGallery}
+        onCamera={handlePhotoCamera}
+        onClose={() => setShowPickerSheet(false)}
+      />
 
       {/* Brand picker modal */}
       <Modal visible={pickerVisible} animationType="slide" transparent>

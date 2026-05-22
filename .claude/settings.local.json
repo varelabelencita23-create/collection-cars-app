@@ -59,7 +59,22 @@
       "Bash(Sort-Object FullName)",
       "Bash(ConvertTo-Csv -NoTypeInformation)",
       "Bash(Out-String)",
-      "Bash(Select-Object -ExpandProperty Name)"
+      "Bash(Select-Object -ExpandProperty Name)",
+      "Bash(Select-Object Name, PSIsContainer)",
+      "Bash(Select-Object Name)",
+      "Bash(dir C:UsersLilianaDesktop *)",
+      "PowerShell(Get-Location *)",
+      "PowerShell(head *)",
+      "PowerShell(ls \"C:\\\\Users\\\\Liliana\\\\\" | ForEach-Object { $_.FullName })",
+      "PowerShell(ls \"C:\\\\Users\\\\Liliana\\\\Desktop\" | ForEach-Object { $_.FullName })",
+      "PowerShell(ls \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\" | ForEach-Object { $_.FullName })",
+      "PowerShell(ls \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\" | ForEach-Object { $_.FullName })",
+      "PowerShell(ls \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\\\\controllers\" | ForEach-Object { $_.Name }; ls \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\\\\routes\" | ForEach-Object { $_.Name }; ls \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\\\\services\" | ForEach-Object { $_.Name }; ls \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\\\\config\" | ForEach-Object { $_.Name })",
+      "Bash(grep -E \"\\\\.tsx$\")",
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\" -Depth 1 | Where-Object { $_.Name -ne \"node_modules\" } | Select-Object Name, PSIsContainer)",
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\" -Recurse | Where-Object { !$_.PSIsContainer } | Select-Object FullName)",
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\" -Recurse | Where-Object { !$_.PSIsContainer } | Select-Object -ExpandProperty FullName | ForEach-Object { $_.Replace\\(\"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\\\\\", \"\"\\) })",
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\\\\app\" -Recurse | Where-Object { !$_.PSIsContainer } | Select-Object FullName)"
     ]
   }
 }

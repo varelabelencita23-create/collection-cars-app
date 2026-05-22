@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../../src/constants/colors';
+import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 import { useAuthStore } from '../../src/store/authStore';
 import { productsService } from '../../src/services/products.service';
 import { usersService } from '../../src/services/users.service';
@@ -85,6 +86,7 @@ export default function AdminProfileScreen() {
   const [editPhone, setEditPhone] = useState('');
   const [editAvatar, setEditAvatar] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showPickerSheet, setShowPickerSheet] = useState(false);
 
   const openEdit = () => {
     setEditName(user?.name ?? '');
@@ -94,44 +96,34 @@ export default function AdminProfileScreen() {
     setEditVisible(true);
   };
 
-  const pickAvatar = () => {
-    Alert.alert('Foto de perfil', 'Elegí de dónde subir la foto', [
-      {
-        text: 'Galería',
-        onPress: async () => {
-          const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (status !== 'granted') {
-            Alert.alert('Permiso necesario', 'Permitir acceso a la galería para cambiar la foto.');
-            return;
-          }
-          const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.85,
-          });
-          if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
-        },
-      },
-      {
-        text: 'Cámara',
-        onPress: async () => {
-          const { status } = await ImagePicker.requestCameraPermissionsAsync();
-          if (status !== 'granted') {
-            Alert.alert('Permiso necesario', 'Permitir acceso a la cámara para tomar una foto.');
-            return;
-          }
-          const result = await ImagePicker.launchCameraAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.85,
-          });
-          if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
-        },
-      },
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
+  const pickAvatar = () => setShowPickerSheet(true);
+
+  const handlePickGallery = async () => {
+    setShowPickerSheet(false);
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso necesario', 'Permitir acceso a la galería para cambiar la foto.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+    });
+    if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
+  };
+
+  const handlePickCamera = async () => {
+    setShowPickerSheet(false);
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso necesario', 'Permitir acceso a la cámara para tomar una foto.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+    });
+    if (!result.canceled && result.assets[0]) setEditAvatar(result.assets[0]);
   };
 
   const handleSaveProfile = async () => {
@@ -196,6 +188,13 @@ export default function AdminProfileScreen() {
       {/* Personal profile edit modal */}
       <Modal visible={editVisible} animationType="slide" transparent onRequestClose={() => setEditVisible(false)}>
         <View style={styles.modalOverlay}>
+          <ImagePickerSheet
+            visible={showPickerSheet}
+            title="Foto de perfil"
+            onGallery={handlePickGallery}
+            onCamera={handlePickCamera}
+            onClose={() => setShowPickerSheet(false)}
+          />
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalSheet}>
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>Editar perfil</Text>

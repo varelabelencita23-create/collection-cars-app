@@ -115,19 +115,24 @@ export default function LoginScreen() {
     webClientId: '160541207321-vnjqr8vshfvlou0k1iuqd8jj4d53qfol.apps.googleusercontent.com',
     androidClientId: '160541207321-skrau6q8u2tdkbdenc9oovi26q601q49.apps.googleusercontent.com',
     selectAccount: true,
-    redirectUri: makeRedirectUri({ scheme: 'collection-cars-app' }),
+    redirectUri: makeRedirectUri({ native: 'collection-cars-app://' }),
   });
 
   useEffect(() => {
     if (response?.type === 'success') {
-      const idToken = response.authentication?.idToken ?? response.params?.id_token;
+      const idToken = response.authentication?.idToken;
       if (idToken) {
         loginWithGoogle(idToken);
       } else {
-        setError('No se recibió el token de Google. Intentá de nuevo.');
+        setError('No se recibió el token de Google. Verificá que el App sea un build de desarrollo, no Expo Go.');
       }
     } else if (response?.type === 'error') {
-      setError(response.error?.message ?? 'Error al conectar con Google. Intentá de nuevo.');
+      const errMsg = response.error?.message ?? '';
+      setError(
+        errMsg.includes('redirect_uri_mismatch')
+          ? 'URI de redirección no autorizada. Contactá al administrador.'
+          : errMsg || 'Error al conectar con Google. Intentá de nuevo.',
+      );
     }
   }, [response]);
 

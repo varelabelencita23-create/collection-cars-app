@@ -1,4 +1,5 @@
 import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import { router } from 'expo-router';
 import { Config } from '../constants/config';
 import { useAuthStore } from '../store/authStore';
 
@@ -19,14 +20,12 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 api.interceptors.response.use(
   (response: AxiosResponse) => response,
   (error: AxiosError) => {
-    console.log('=== API ERROR ===');
-    console.log('URL:', error.config?.url);
-    console.log('Status:', error.response?.status);
-    console.log('Data:', JSON.stringify(error.response?.data));
-    console.log('Message:', error.message);
-    console.log('================');
     if (error.response?.status === 401) {
-      useAuthStore.getState().logout();
+      const store = useAuthStore.getState();
+      if (store.isAuthenticated) {
+        store.logout();
+        router.replace('/(auth)/welcome');
+      }
     }
     return Promise.reject(error);
   }

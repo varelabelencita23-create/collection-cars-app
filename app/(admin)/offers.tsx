@@ -25,6 +25,7 @@ import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { offersService, Promotion } from '../../src/services/offers.service';
 import { usersService, AdminSeller } from '../../src/services/users.service';
 import { Colors } from '../../src/constants/colors';
+import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 
 const ACCENT = Colors.accent;
 const DARK = Colors.tabBarBg;
@@ -52,7 +53,7 @@ async function pickImage(
       Alert.alert('Permiso denegado', 'Se necesita acceso a la cámara.');
       return null;
     }
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.85, allowsEditing: true, aspect });
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.85 });
     if (result.canceled) return null;
     const asset = result.assets[0];
     return { uri: asset.uri, mimeType: asset.mimeType ?? 'image/jpeg' };
@@ -66,8 +67,6 @@ async function pickImage(
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     quality: 0.85,
-    allowsEditing: true,
-    aspect,
   });
   if (result.canceled) return null;
   const asset = result.assets[0];
@@ -540,48 +539,13 @@ function CreateModal({
           </ScrollView>
         </KeyboardAvoidingView>
 
-        {showSourceModal ? (
-          <TouchableOpacity
-            style={cm.sourceOverlay}
-            activeOpacity={1}
-            onPress={() => setShowSourceModal(false)}
-          >
-            <View style={cm.sourceSheet}>
-              <Text style={cm.sourceTitle}>Seleccionar imagen</Text>
-              <TouchableOpacity
-                style={cm.sourceAcceptBtn}
-                activeOpacity={0.8}
-                onPress={async () => {
-                  setShowSourceModal(false);
-                  const asset = await pickImage(type, 'gallery');
-                  if (asset) setImageAsset(asset);
-                }}
-              >
-                <Ionicons name="images-outline" size={20} color={DARK} />
-                <Text style={cm.sourceAcceptText}>Galería</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={cm.sourceAcceptBtn}
-                activeOpacity={0.8}
-                onPress={async () => {
-                  setShowSourceModal(false);
-                  const asset = await pickImage(type, 'camera');
-                  if (asset) setImageAsset(asset);
-                }}
-              >
-                <Ionicons name="camera-outline" size={20} color={DARK} />
-                <Text style={cm.sourceAcceptText}>Cámara</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={cm.sourceCancelBtn}
-                activeOpacity={0.8}
-                onPress={() => setShowSourceModal(false)}
-              >
-                <Text style={cm.sourceCancelText}>Cancelar</Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        ) : null}
+        <ImagePickerSheet
+          visible={showSourceModal}
+          title="Seleccionar imagen"
+          onGallery={async () => { setShowSourceModal(false); const asset = await pickImage(type, 'gallery'); if (asset) setImageAsset(asset); }}
+          onCamera={async () => { setShowSourceModal(false); const asset = await pickImage(type, 'camera'); if (asset) setImageAsset(asset); }}
+          onClose={() => setShowSourceModal(false)}
+        />
       </View>
     </Modal>
   );

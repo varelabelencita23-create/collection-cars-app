@@ -12,6 +12,8 @@ export interface SellerRef {
   avatar?: string;
   isActive?: boolean;
   sellerStatus?: string;
+  averageRating?: number;
+  totalReviews?: number;
   storeInfo?: {
     storeName: string;
     bannerImage?: string;

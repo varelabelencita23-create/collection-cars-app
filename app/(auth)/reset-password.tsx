@@ -55,11 +55,13 @@ export default function ResetPasswordScreen() {
       await authService.resetPassword(email ?? '', code.trim(), newPassword);
       setSuccess(true);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo restablecer la contraseña';
+      const msg =
+        (err as any)?.response?.data?.message ??
+        (err instanceof Error ? err.message : 'No se pudo restablecer la contraseña');
       setServerError(
-        msg.toLowerCase().includes('invalid') || msg.toLowerCase().includes('expired')
+        typeof msg === 'string' && (msg.toLowerCase().includes('invalid') || msg.toLowerCase().includes('expired') || msg.toLowerCase().includes('expirado') || msg.toLowerCase().includes('inválido'))
           ? 'El código es inválido o ya expiró. Solicitá uno nuevo.'
-          : msg,
+          : typeof msg === 'string' ? msg : 'No se pudo restablecer la contraseña',
       );
     } finally {
       setIsLoading(false);

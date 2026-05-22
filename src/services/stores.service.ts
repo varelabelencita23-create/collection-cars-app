@@ -10,7 +10,6 @@ export interface StoreInfo {
   bannerImage?: string;
   catalogPdfUrl?: string;
   startDate?: string;
-  promoImage?: string;
 }
 
 export interface Store {
@@ -22,7 +21,6 @@ export interface Store {
   storeInfo?: StoreInfo;
   createdAt?: string;
   products?: Product[];
-  hasActivePromo?: boolean;
   averageRating?: number;
   totalReviews?: number;
 }
@@ -36,26 +34,6 @@ export const storesService = {
   getById: async (id: string): Promise<{ store: Store; products: Product[] }> => {
     const { data } = await api.get<{ success: boolean; store: Store; products: Product[] }>(`/stores/${id}`);
     return { store: data.store, products: data.products ?? [] };
-  },
-
-  setPromoImage: async (storeId: string, imageAsset: { uri: string; mimeType: string }): Promise<string> => {
-    const fd = new FormData();
-    const ext = imageAsset.mimeType.split('/')[1]?.replace('jpeg', 'jpg') ?? 'jpg';
-    fd.append('image', {
-      uri: imageAsset.uri,
-      type: imageAsset.mimeType,
-      name: `promo.${ext}`,
-    } as any);
-    const { data } = await api.post<{ success: boolean; promoImage: string }>(
-      `/stores/${storeId}/promo-image`,
-      fd,
-      { headers: { 'Content-Type': 'multipart/form-data' } }
-    );
-    return data.promoImage;
-  },
-
-  deletePromoImage: async (storeId: string): Promise<void> => {
-    await api.delete(`/stores/${storeId}/promo-image`);
   },
 
   updateMyStore: async (params: {

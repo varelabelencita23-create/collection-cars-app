@@ -1,48 +1,67 @@
 export const Colors = {
   // ── Brand palette ─────────────────────────────────────────────
-  primaryDark:  '#124734',   // Deep forest green — headers, tabs
-  primaryMid:   '#1A6048',   // Mid green — secondary elements
-  primaryLight: '#C4D8CE',   // Sage — borders, dividers
-  accent:       '#D4A937',   // Warm gold — CTAs, badges, highlights
+  primaryDark:  '#1C2340',   // Midnight navy — headers, tabs, primary UI
+  primaryDeep:  '#0F1325',   // Deep navy — gradient depth / dark shadows
+  primaryMid:   '#2E3A5C',   // Mid navy — secondary elements, hover
+  primaryLight: '#C8CFDF',   // Muted slate — borders, dividers
+
+  accent:      '#F0AC00',   // Muted champagne gold — small accent highlights only
+  accentLight: '#DEB24B',   // Champagne highlight — gradient top
+  accentDeep:  '#A48030',   // Amber shadow — gradient bottom
+
+  // ── Gradient arrays (use with LinearGradient) ─────────────────
+  headerGradient: ['#253060', '#1C2340', '#0F1325'] as [string, string, string],
+  accentGradient: ['#D4B265', '#C4A24A', '#A48030'] as [string, string, string],
 
   // ── Backwards-compat aliases ──────────────────────────────────
-  headerBg:     '#124734',
-  tabBarBg:     '#124734',
-  primary:      '#D4A937',   // ACCENT alias (every CTA button)
-  primaryDarkAlt: '#124734',
+  headerBg:       '#1C2340',
+  tabBarBg:       '#1C2340',
+  primary:        '#1C2340',   // Primary CTA — midnight navy
+  primaryDarkAlt: '#1C2340',
 
   // ── Backgrounds ───────────────────────────────────────────────
-  background:      '#F0F4F2',
+  background:      '#F3F5FA',   // Cool light slate — page bg
   surface:         '#FFFFFF',
-  surfaceElevated: '#F6FAF8',
+  surfaceElevated: '#F8F9FD',   // Very light cool white
 
   // ── Text ──────────────────────────────────────────────────────
-  textPrimary:            '#1A2E25',
-  textSecondary:          '#4A7060',
-  textLight:              '#8AAAA0',
-  textOnDark:             '#FFFFFF',
-  textOnDarkSecondary:    'rgba(255,255,255,0.65)',
-  white:                  '#FFFFFF',
-  black:                  '#000000',
-  transparent:            'transparent',
+  textPrimary:         '#1C2340',
+  textSecondary:       '#5F6B85',
+  textLight:           '#9BA5BE',
+  textOnDark:          '#FFFFFF',
+  textOnDarkSecondary: 'rgba(255,255,255,0.65)',
+  white:               '#FFFFFF',
+  black:               '#000000',
+  transparent:         'transparent',
 
   // ── Status ────────────────────────────────────────────────────
-  success:  '#2D6A4F',
-  error:    '#C0392B',
-  warning:  '#D4A937',
-  whatsapp: '#25D366',
+  success:   '#2D8A5F',
+  successBg: '#E4F5EC',
+  error:     '#C0392B',
+  errorBg:   '#FDEDEC',
+  warning:   '#D4A937',
+  warningBg: '#FDF5E4',
+  info:      '#1A73C8',
+  infoBg:    '#E8F0FD',
+  whatsapp:  '#25D366',
 
   // ── UI chrome ─────────────────────────────────────────────────
-  border:      '#C4D8CE',
-  divider:     '#E4EDE8',
-  favorite:    '#C0392B',
-  overlay:     'rgba(0,0,0,0.40)',
-  overlayDark: 'rgba(0,0,0,0.65)',
+  border:      '#E0E5F0',
+  borderLight: '#EAEEF7',
+  divider:     '#EBEFF7',
+  favorite:    '#E53935',
+  overlay:     'rgba(10,14,38,0.55)',
+  overlayDark: 'rgba(10,14,38,0.75)',
+  glassWhite:  'rgba(255,255,255,0.10)',
+
+  // ── Shadows ───────────────────────────────────────────────────
+  shadowGreen:   '#1C2340',   // Navy shadow for cards/surfaces
+  shadowNeutral: '#000000',
 
   // ── Splash ────────────────────────────────────────────────────
-  splashBg: '#0A1F15',
+  splashBg: '#0A0C1F',
 
-  // ── Icon gradient border ───────────────────────────────────────
+  // ── Icon gradient border ──────────────────────────────────────
   iconGradient: [
     '#FF2D00', '#FF6B00', '#FFD700', '#00BFFF', '#0052FF',
   ] as [string, string, string, string, string],

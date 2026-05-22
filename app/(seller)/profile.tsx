@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../../src/constants/colors';
+import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 import { useAuthStore, UserStoreInfo, User } from '../../src/store/authStore';
 import { storesService, StoreInfo } from '../../src/services/stores.service';
 import { productsService } from '../../src/services/products.service';
@@ -50,32 +51,29 @@ function StoreEditModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const [showBannerSheet, setShowBannerSheet] = useState(false);
 
   const f = (field: string) => [
     sm.input,
     focused === field && sm.inputFocused,
   ];
 
-  const pickBanner = () => {
-    Alert.alert('Imagen de tienda', '', [
-      {
-        text: 'Galería', onPress: async () => {
-          const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (status !== 'granted') return;
-          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, aspect: [16, 9], allowsEditing: true });
-          if (!r.canceled && r.assets[0]) setBanner(r.assets[0]);
-        },
-      },
-      {
-        text: 'Cámara', onPress: async () => {
-          const { status } = await ImagePicker.requestCameraPermissionsAsync();
-          if (status !== 'granted') return;
-          const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true, aspect: [16, 9] });
-          if (!r.canceled && r.assets[0]) setBanner(r.assets[0]);
-        },
-      },
-      { text: 'Cancelar', style: 'cancel' },
-    ]);
+  const pickBanner = () => setShowBannerSheet(true);
+
+  const handleBannerGallery = async () => {
+    setShowBannerSheet(false);
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') return;
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
+    if (!r.canceled && r.assets[0]) setBanner(r.assets[0]);
+  };
+
+  const handleBannerCamera = async () => {
+    setShowBannerSheet(false);
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') return;
+    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85 });
+    if (!r.canceled && r.assets[0]) setBanner(r.assets[0]);
   };
 
   const handleSave = async () => {
@@ -120,6 +118,14 @@ function StoreEditModal({
           <Text style={sm.headerTitle}>Editar tienda</Text>
           <View style={{ width: 34 }} />
         </View>
+
+        <ImagePickerSheet
+          visible={showBannerSheet}
+          title="Imagen de la tienda"
+          onGallery={handleBannerGallery}
+          onCamera={handleBannerCamera}
+          onClose={() => setShowBannerSheet(false)}
+        />
 
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ScrollView
@@ -334,7 +340,7 @@ function ProfileEditModal({
     setSourcePicker(false);
     const { status: perm } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (perm !== 'granted') return;
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85 });
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
     if (!r.canceled && r.assets[0]) setAvatar(r.assets[0]);
   };
 
@@ -342,7 +348,7 @@ function ProfileEditModal({
     setSourcePicker(false);
     const { status: perm } = await ImagePicker.requestCameraPermissionsAsync();
     if (perm !== 'granted') return;
-    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85 });
+    const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85 });
     if (!r.canceled && r.assets[0]) setAvatar(r.assets[0]);
   };
 
@@ -500,25 +506,13 @@ function ProfileEditModal({
           </ScrollView>
         </KeyboardAvoidingView>
 
-        {/* Source picker overlay */}
-        {sourcePicker && (
-          <View style={pm.sourceOverlay}>
-            <View style={pm.sourceSheet}>
-              <Text style={pm.sourceTitle}>Foto de perfil</Text>
-              <TouchableOpacity style={pm.sourceAcceptBtn} onPress={pickFromGallery} activeOpacity={0.85}>
-                <Ionicons name="images-outline" size={20} color={Colors.primaryDark} />
-                <Text style={pm.sourceAcceptText}>Galería</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={pm.sourceAcceptBtn} onPress={pickFromCamera} activeOpacity={0.85}>
-                <Ionicons name="camera-outline" size={20} color={Colors.primaryDark} />
-                <Text style={pm.sourceAcceptText}>Cámara</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={pm.sourceCancelBtn} onPress={() => setSourcePicker(false)} activeOpacity={0.85}>
-                <Text style={pm.sourceCancelText}>Cancelar</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
+        <ImagePickerSheet
+          visible={sourcePicker}
+          title="Foto de perfil"
+          onGallery={pickFromGallery}
+          onCamera={pickFromCamera}
+          onClose={() => setSourcePicker(false)}
+        />
       </View>
     </Modal>
   );

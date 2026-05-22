@@ -19,10 +19,8 @@ import {
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker';
 import { usersService, AdminSeller } from '../../src/services/users.service';
 import { productsService, Product } from '../../src/services/products.service';
-import { storesService } from '../../src/services/stores.service';
 import { formatPrice } from '../../src/utils/formatPrice';
 import { Colors } from '../../src/constants/colors';
 
@@ -37,26 +35,17 @@ const SUSPENDED_BG = '#FFEBEE';
 
 function StoreDetailModal({
   seller,
-  promoCount,
   onClose,
   onStatusChanged,
-  onPromoChanged,
 }: {
   seller: AdminSeller;
-  promoCount: number;
   onClose: () => void;
   onStatusChanged: (id: string, isActive: boolean) => void;
-  onPromoChanged: (id: string, promoImage: string | null) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [products, setProducts] = useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [acting, setActing] = useState(false);
-  const [localPromoImage, setLocalPromoImage] = useState<string | null>(
-    seller.storeInfo?.promoImage ?? null
-  );
-  const [uploadingPromo, setUploadingPromo] = useState(false);
-  const [deletingPromo, setDeletingPromo] = useState(false);
 
   useFocusEffect(useCallback(() => {
     setLoadingProducts(true);
@@ -94,55 +83,6 @@ function StoreDetailModal({
     );
   };
 
-  const handlePickPromoImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.85,
-      allowsEditing: true,
-      aspect: [4, 5],
-    });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    setUploadingPromo(true);
-    try {
-      const url = await storesService.setPromoImage(seller._id, {
-        uri: asset.uri,
-        mimeType: asset.mimeType ?? 'image/jpeg',
-      });
-      setLocalPromoImage(url);
-      onPromoChanged(seller._id, url);
-    } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.message ?? 'No se pudo subir la imagen.');
-    } finally {
-      setUploadingPromo(false);
-    }
-  };
-
-  const handleDeletePromoImage = () => {
-    Alert.alert(
-      'Eliminar imagen',
-      '¿Eliminar la imagen promocional de esta tienda?',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: async () => {
-            setDeletingPromo(true);
-            try {
-              await storesService.deletePromoImage(seller._id);
-              setLocalPromoImage(null);
-              onPromoChanged(seller._id, null);
-            } catch {
-              Alert.alert('Error', 'No se pudo eliminar la imagen.');
-            } finally {
-              setDeletingPromo(false);
-            }
-          },
-        },
-      ]
-    );
-  };
 
   const initials = seller.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
   const storeName = seller.storeInfo?.storeName ?? seller.name;
@@ -225,55 +165,6 @@ function StoreDetailModal({
                 </>
               )}
             </TouchableOpacity>
-
-            {/* Promo image section */}
-            <Text style={dm.sectionLabel}>IMAGEN PROMOCIONAL</Text>
-            <View style={dm.promoSection}>
-              {localPromoImage ? (
-                <Image source={{ uri: localPromoImage }} style={dm.promoPreview} resizeMode="cover" />
-              ) : null}
-              <Text style={dm.promoCount}>
-                {localPromoImage ? 'Activa' : 'Sin imagen'} · {promoCount}/10 tiendas con promo
-              </Text>
-              <TouchableOpacity
-                style={[
-                  dm.promoBtn,
-                  !localPromoImage && promoCount >= 10 && { opacity: 0.45 },
-                  uploadingPromo && { opacity: 0.6 },
-                ]}
-                onPress={handlePickPromoImage}
-                disabled={uploadingPromo || (!localPromoImage && promoCount >= 10)}
-                activeOpacity={0.8}
-              >
-                {uploadingPromo ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <>
-                    <Ionicons name="image-outline" size={16} color="#fff" />
-                    <Text style={dm.promoBtnText}>
-                      {localPromoImage ? 'Cambiar imagen' : 'Asignar imagen'}
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-              {localPromoImage ? (
-                <TouchableOpacity
-                  style={[dm.promoDeleteBtn, deletingPromo && { opacity: 0.6 }]}
-                  onPress={handleDeletePromoImage}
-                  disabled={deletingPromo}
-                  activeOpacity={0.8}
-                >
-                  {deletingPromo ? (
-                    <ActivityIndicator size="small" color={SUSPENDED_COLOR} />
-                  ) : (
-                    <>
-                      <Ionicons name="trash-outline" size={16} color={SUSPENDED_COLOR} />
-                      <Text style={dm.promoDeleteText}>Eliminar imagen</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              ) : null}
-            </View>
 
             {/* Products section */}
             <Text style={dm.sectionLabel}>PRODUCTOS DE ESTA TIENDA</Text>
@@ -361,20 +252,6 @@ const dm = StyleSheet.create({
     fontSize: 10, fontWeight: '700', color: '#90A4AE',
     letterSpacing: 0.8, marginTop: 6,
   },
-  promoSection: { backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 10, borderWidth: 1, borderColor: '#E0E0E0' },
-  promoPreview: { width: '100%', height: 160, borderRadius: 10 },
-  promoCount: { fontSize: 12, color: '#90A4AE', fontWeight: '600' },
-  promoBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: ADMIN_BG, borderRadius: 10, height: 44,
-  },
-  promoBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  promoDeleteBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    borderRadius: 10, height: 40, borderWidth: 1, borderColor: `${SUSPENDED_COLOR}60`,
-    backgroundColor: '#FFEBEE',
-  },
-  promoDeleteText: { color: SUSPENDED_COLOR, fontSize: 14, fontWeight: '600' },
   emptyProducts: { alignItems: 'center', paddingVertical: 24, gap: 8 },
   emptyProductsText: { fontSize: 14, color: '#90A4AE' },
   productRow: {
@@ -456,20 +333,8 @@ export default function AdminStoresScreen() {
     );
   };
 
-  const handlePromoChanged = (id: string, promoImage: string | null) => {
-    queryClient.invalidateQueries({ queryKey: ['stores'] });
-    setSellers(prev =>
-      prev.map(s =>
-        s._id === id
-          ? { ...s, storeInfo: { ...s.storeInfo, promoImage: promoImage ?? undefined } }
-          : s
-      )
-    );
-  };
-
   const activeCount = sellers.filter(s => s.isActive).length;
   const suspendedCount = sellers.length - activeCount;
-  const promoCount = sellers.filter(s => !!s.storeInfo?.promoImage).length;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -478,10 +343,8 @@ export default function AdminStoresScreen() {
       {selected ? (
         <StoreDetailModal
           seller={selected}
-          promoCount={promoCount}
           onClose={() => setSelected(null)}
           onStatusChanged={handleStatusChanged}
-          onPromoChanged={handlePromoChanged}
         />
       ) : null}
 

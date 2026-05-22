@@ -12,9 +12,9 @@ export function SectionTitle({ children }: Props) {
 
 const styles = StyleSheet.create({
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '800',
     color: Colors.textPrimary,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
 });

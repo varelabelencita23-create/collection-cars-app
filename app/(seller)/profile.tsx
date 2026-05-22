@@ -16,6 +16,7 @@ import {
   Image,
 } from 'react-native';
 import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -732,7 +733,7 @@ export default function SellerProfileScreen() {
         ) : null}
 
         {/* Avatar */}
-        <View style={styles.avatarSection}>
+        <LinearGradient colors={Colors.headerGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatarSection}>
           <TouchableOpacity style={styles.avatarRing} onPress={() => setEditVisible(true)} activeOpacity={0.85}>
             {user?.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.avatarImg} />
@@ -757,7 +758,7 @@ export default function SellerProfileScreen() {
           {memberSince ? (
             <Text style={styles.memberSince}>Miembro desde {memberSince}</Text>
           ) : null}
-        </View>
+        </LinearGradient>
 
         {/* Stats strip */}
         <View style={styles.statsRow}>
@@ -850,7 +851,19 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   scroll: { padding: 16, gap: 12 },
 
-  avatarSection: { alignItems: 'center', paddingVertical: 20, gap: 6 },
+  avatarSection: {
+    alignItems: 'center',
+    paddingVertical: 34,
+    paddingHorizontal: 24,
+    gap: 8,
+    borderRadius: 22,
+    overflow: 'hidden',
+    shadowColor: Colors.primaryDeep,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.30,
+    shadowRadius: 16,
+    elevation: 8,
+  },
   avatarRing: {
     padding: 3,
     borderRadius: 46,
@@ -876,7 +889,7 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 38,
-    backgroundColor: Colors.primaryMid,
+    backgroundColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -886,20 +899,20 @@ const styles = StyleSheet.create({
     borderRadius: 38,
   },
   avatarText: { fontSize: 26, fontWeight: '800', color: Colors.white },
-  userName: { fontSize: Math.min(width * 0.05, 20), fontWeight: '800', color: Colors.textPrimary },
-  userEmail: { fontSize: 13, color: Colors.textSecondary },
-  storeName: { fontSize: 13, color: Colors.textSecondary, fontStyle: 'italic' },
-  memberSince: { fontSize: 12, color: Colors.textLight, fontStyle: 'italic', marginTop: 2 },
+  userName: { fontSize: Math.min(width * 0.05, 20), fontWeight: '800', color: Colors.white },
+  userEmail: { fontSize: 13, color: 'rgba(255,255,255,0.65)' },
+  storeName: { fontSize: 13, color: 'rgba(255,255,255,0.5)', fontStyle: 'italic' },
+  memberSince: { fontSize: 12, color: 'rgba(255,255,255,0.5)', fontStyle: 'italic', marginTop: 2 },
   roleBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#FFFBEB',
+    backgroundColor: 'rgba(240,172,0,0.12)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: Colors.accent,
+    borderColor: 'rgba(240,172,0,0.40)',
     marginTop: 4,
   },
   roleText: { fontSize: 11, fontWeight: '700', color: Colors.accent },

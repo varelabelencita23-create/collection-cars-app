@@ -17,6 +17,7 @@ import {
   Image,
 } from 'react-native';
 import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -289,7 +290,7 @@ export default function AdminProfileScreen() {
           ) : null}
 
           {/* Avatar section */}
-          <View style={styles.avatarSection}>
+          <LinearGradient colors={Colors.headerGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.avatarSection}>
             <TouchableOpacity style={styles.avatarRing} onPress={openEdit} activeOpacity={0.85}>
               {user?.avatar ? (
                 <Image source={{ uri: user.avatar }} style={styles.avatar} />
@@ -311,7 +312,7 @@ export default function AdminProfileScreen() {
             {memberSince ? (
               <Text style={styles.memberSince}>Miembro desde {memberSince}</Text>
             ) : null}
-          </View>
+          </LinearGradient>
 
           {/* Stats strip */}
           <View style={styles.statsRow}>
@@ -426,7 +427,19 @@ const styles = StyleSheet.create({
 
   scroll: { padding: 16, gap: 14 },
 
-  avatarSection: { alignItems: 'center', paddingVertical: 22, gap: 6 },
+  avatarSection: {
+    alignItems: 'center',
+    paddingVertical: 34,
+    paddingHorizontal: 24,
+    gap: 8,
+    borderRadius: 22,
+    overflow: 'hidden',
+    shadowColor: Colors.primaryDeep,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.30,
+    shadowRadius: 16,
+    elevation: 8,
+  },
   avatarRing: {
     padding: 3,
     borderRadius: 50,
@@ -444,7 +457,7 @@ const styles = StyleSheet.create({
     width: 82,
     height: 82,
     borderRadius: 41,
-    backgroundColor: Colors.primaryMid,
+    backgroundColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -465,23 +478,23 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: Math.min(width * 0.05, 20),
     fontWeight: '800',
-    color: Colors.textPrimary,
+    color: Colors.white,
   },
-  userEmail: { fontSize: 13, color: Colors.textSecondary },
+  userEmail: { fontSize: 13, color: 'rgba(255,255,255,0.65)' },
   roleBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: `${ADMIN_BG}12`,
+    backgroundColor: 'rgba(240,172,0,0.12)',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 20,
     borderWidth: 1.5,
-    borderColor: ADMIN_ACCENT,
+    borderColor: 'rgba(240,172,0,0.40)',
     marginTop: 4,
   },
   roleText: { fontSize: 11, fontWeight: '700', color: ADMIN_ACCENT },
-  memberSince: { fontSize: 12, color: Colors.textLight, fontStyle: 'italic', marginTop: 2 },
+  memberSince: { fontSize: 12, color: 'rgba(255,255,255,0.5)', fontStyle: 'italic', marginTop: 2 },
 
   pausedBanner: {
     flexDirection: 'row',

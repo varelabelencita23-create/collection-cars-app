@@ -21,57 +21,44 @@ import { authService } from '../../src/services/auth.service';
 
 const { width } = Dimensions.get('window');
 
+type Step = 'code' | 'password';
+
 export default function ResetPasswordScreen() {
   const insets = useSafeAreaInsets();
   const { email } = useLocalSearchParams<{ email: string }>();
   const ctaScale = useRef(new Animated.Value(1)).current;
 
+  const [step, setStep] = useState<Step>('code');
+
+  // Step 1 — code
   const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const [focusedCode, setFocusedCode] = useState(false);
+
+  // Step 2 — password
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [pwdErrors, setPwdErrors] = useState<Record<string, string>>({});
 
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-
-  const validate = (): boolean => {
-    const errs: Record<string, string> = {};
-    if (code.trim().length !== 6) errs.code = 'El código debe tener 6 dígitos';
-    if (newPassword.length < 6) errs.password = 'Mínimo 6 caracteres';
-    if (newPassword !== confirmPassword) errs.confirm = 'Las contraseñas no coinciden';
-    setErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  const handleReset = async () => {
-    if (!validate()) return;
-    setServerError('');
-    setIsLoading(true);
-    try {
-      await authService.resetPassword(email ?? '', code.trim(), newPassword);
-      setSuccess(true);
-    } catch (err: unknown) {
-      const msg =
-        (err as any)?.response?.data?.message ??
-        (err instanceof Error ? err.message : 'No se pudo restablecer la contraseña');
-      setServerError(
-        typeof msg === 'string' && (msg.toLowerCase().includes('invalid') || msg.toLowerCase().includes('expired') || msg.toLowerCase().includes('expirado') || msg.toLowerCase().includes('inválido'))
-          ? 'El código es inválido o ya expiró. Solicitá uno nuevo.'
-          : typeof msg === 'string' ? msg : 'No se pudo restablecer la contraseña',
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const animPress = () =>
     Animated.spring(ctaScale, { toValue: 0.95, useNativeDriver: true, friction: 8 }).start();
   const animRelease = () =>
     Animated.spring(ctaScale, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
+
+  const codeBorder = {
+    borderColor: codeError ? Colors.error : focusedCode ? Colors.accent : Colors.border,
+    borderWidth: 1.5,
+    ...(focusedCode && !codeError
+      ? { shadowColor: Colors.accent, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 3 }
+      : {}),
+  };
 
   const fieldBorder = (field: string, hasError: boolean) => ({
     borderColor: hasError ? Colors.error : focusedField === field ? Colors.accent : Colors.border,
@@ -81,7 +68,50 @@ export default function ResetPasswordScreen() {
       : {}),
   });
 
-  // ── Success screen ────────────────────────────────────────────
+  const handleVerifyCode = () => {
+    if (code.trim().length !== 6) {
+      setCodeError('El código debe tener exactamente 6 dígitos');
+      return;
+    }
+    setCodeError('');
+    setServerError('');
+    setStep('password');
+  };
+
+  const handleReset = async () => {
+    const errs: Record<string, string> = {};
+    if (newPassword.length < 6) errs.password = 'Mínimo 6 caracteres';
+    if (newPassword !== confirmPassword) errs.confirm = 'Las contraseñas no coinciden';
+    setPwdErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setServerError('');
+    setIsLoading(true);
+    try {
+      await authService.resetPassword(email ?? '', code.trim(), newPassword);
+      setSuccess(true);
+    } catch (err: unknown) {
+      const msg =
+        (err as any)?.response?.data?.message ??
+        (err instanceof Error ? err.message : 'No se pudo restablecer la contraseña');
+      const msgStr = typeof msg === 'string' ? msg : 'No se pudo restablecer la contraseña';
+      const isCodeError =
+        msgStr.toLowerCase().includes('invalid') ||
+        msgStr.toLowerCase().includes('expired') ||
+        msgStr.toLowerCase().includes('expirado') ||
+        msgStr.toLowerCase().includes('inválido') ||
+        msgStr.toLowerCase().includes('code');
+      if (isCodeError) {
+        setServerError('El código es inválido o ya expiró. Volvé al paso anterior.');
+      } else {
+        setServerError(msgStr);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // ── Success ───────────────────────────────────────────────────────────────────
   if (success) {
     return (
       <View style={[styles.root, styles.successRoot]}>
@@ -112,173 +142,233 @@ export default function ResetPasswordScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      {/* Header */}
+    <View style={styles.root}>
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={step === 'password' ? () => { setStep('code'); setServerError(''); } : () => router.back()}
           style={styles.backBtn}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={22} color={Colors.white} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Nueva contraseña</Text>
+        <Text style={styles.headerTitle}>
+          {step === 'code' ? 'Verificar código' : 'Nueva contraseña'}
+        </Text>
         <View style={{ width: 36 }} />
       </View>
 
-      <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+      {/* Step indicator */}
+      <View style={styles.stepRow}>
+        <View style={[styles.stepDot, styles.stepDotDone]} />
+        <View style={styles.stepLine} />
+        <View style={[styles.stepDot, step === 'code' ? styles.stepDotActive : styles.stepDotDone]} />
+        <View style={[styles.stepLine, step === 'password' && styles.stepLineActive]} />
+        <View style={[styles.stepDot, step === 'password' ? styles.stepDotActive : styles.stepDotInactive]} />
+      </View>
+
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Title area */}
-        <View style={styles.titleArea}>
-          <View style={styles.iconCircle}>
-            <Ionicons name="key-outline" size={36} color={Colors.primaryDark} />
-          </View>
-          <Text style={styles.title}>Ingresá el código</Text>
-          {email ? (
-            <Text style={styles.subtitle}>
-              Revisá el código enviado a{' '}
-              <Text style={styles.emailHighlight}>{email}</Text>
-            </Text>
-          ) : (
-            <Text style={styles.subtitle}>
-              Ingresá el código de 6 dígitos que recibiste por correo.
-            </Text>
+        <ScrollView
+          contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+
+          {/* ── STEP 1: Code ── */}
+          {step === 'code' && (
+            <>
+              <View style={styles.titleArea}>
+                <View style={styles.iconCircle}>
+                  <Ionicons name="keypad-outline" size={36} color={Colors.primaryDark} />
+                </View>
+                <Text style={styles.title}>Ingresá el código</Text>
+                {email ? (
+                  <Text style={styles.subtitle}>
+                    Revisá el código de 6 dígitos enviado a{' '}
+                    <Text style={styles.emailHighlight}>{email}</Text>
+                  </Text>
+                ) : (
+                  <Text style={styles.subtitle}>
+                    Ingresá el código de 6 dígitos que recibiste por correo.
+                  </Text>
+                )}
+              </View>
+
+              <View style={styles.form}>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Código de verificación</Text>
+                  <View style={[styles.inputRow, styles.codeInputRow, codeBorder]}>
+                    <Ionicons
+                      name="keypad-outline"
+                      size={20}
+                      color={focusedCode ? Colors.accent : Colors.textSecondary}
+                      style={styles.inputIcon}
+                    />
+                    <TextInput
+                      style={[styles.input, styles.codeInput]}
+                      placeholder="• • • • • •"
+                      placeholderTextColor={Colors.textLight}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      value={code}
+                      onChangeText={(t) => { setCode(t.replace(/\D/g, '')); setCodeError(''); }}
+                      onFocus={() => setFocusedCode(true)}
+                      onBlur={() => setFocusedCode(false)}
+                      returnKeyType="done"
+                      onSubmitEditing={handleVerifyCode}
+                    />
+                    {code.length > 0 && (
+                      <Text style={styles.codeCounter}>{code.length}/6</Text>
+                    )}
+                  </View>
+                  {codeError ? <Text style={styles.fieldError}>{codeError}</Text> : null}
+                </View>
+
+                <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
+                  <Pressable
+                    style={styles.ctaBtn}
+                    onPress={handleVerifyCode}
+                    onPressIn={animPress}
+                    onPressOut={animRelease}
+                    android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
+                  >
+                    <Ionicons name="arrow-forward-circle-outline" size={19} color={Colors.primaryDark} />
+                    <Text style={styles.ctaText}>VERIFICAR CÓDIGO</Text>
+                  </Pressable>
+                </Animated.View>
+
+                <TouchableOpacity
+                  style={styles.resendBtn}
+                  onPress={() => router.replace('/(auth)/forgot-password' as any)}
+                >
+                  <Text style={styles.resendText}>¿No recibiste el código? Solicitar de nuevo</Text>
+                </TouchableOpacity>
+              </View>
+            </>
           )}
-        </View>
 
-        <View style={styles.form}>
-          {serverError ? (
-            <View style={styles.serverError}>
-              <Ionicons name="alert-circle-outline" size={15} color={Colors.error} />
-              <Text style={styles.serverErrorText}>{serverError}</Text>
-            </View>
-          ) : null}
+          {/* ── STEP 2: Password ── */}
+          {step === 'password' && (
+            <>
+              <View style={styles.titleArea}>
+                <View style={styles.iconCircle}>
+                  <Ionicons name="lock-closed-outline" size={36} color={Colors.primaryDark} />
+                </View>
+                <Text style={styles.title}>Nueva contraseña</Text>
+                <Text style={styles.subtitle}>
+                  Código verificado. Ingresá y confirmá tu nueva contraseña.
+                </Text>
+              </View>
 
-          {/* Code input */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Código de verificación</Text>
-            <View style={[styles.inputRow, styles.codeInputRow, fieldBorder('code', !!errors.code)]}>
-              <Ionicons
-                name="keypad-outline"
-                size={20}
-                color={focusedField === 'code' ? Colors.accent : Colors.textSecondary}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={[styles.input, styles.codeInput]}
-                placeholder="• • • • • •"
-                placeholderTextColor={Colors.textLight}
-                keyboardType="number-pad"
-                maxLength={6}
-                value={code}
-                onChangeText={(t) => { setCode(t.replace(/\D/g, '')); setErrors((p) => ({ ...p, code: '' })); }}
-                onFocus={() => setFocusedField('code')}
-                onBlur={() => setFocusedField(null)}
-              />
-              {code.length > 0 && (
-                <Text style={styles.codeCounter}>{code.length}/6</Text>
-              )}
-            </View>
-            {errors.code ? <Text style={styles.fieldError}>{errors.code}</Text> : null}
-          </View>
+              <View style={styles.form}>
+                {serverError ? (
+                  <View style={styles.serverError}>
+                    <Ionicons name="alert-circle-outline" size={15} color={Colors.error} />
+                    <Text style={styles.serverErrorText}>{serverError}</Text>
+                  </View>
+                ) : null}
 
-          {/* New password */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Nueva contraseña</Text>
-            <View style={[styles.inputRow, fieldBorder('pwd', !!errors.password)]}>
-              <Ionicons
-                name="lock-closed-outline"
-                size={18}
-                color={focusedField === 'pwd' ? Colors.accent : Colors.textSecondary}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Mínimo 6 caracteres"
-                placeholderTextColor={Colors.textLight}
-                secureTextEntry={!showPwd}
-                value={newPassword}
-                onChangeText={(t) => { setNewPassword(t); setErrors((p) => ({ ...p, password: '' })); }}
-                onFocus={() => setFocusedField('pwd')}
-                onBlur={() => setFocusedField(null)}
-              />
-              <TouchableOpacity
-                onPress={() => setShowPwd((p) => !p)}
-                style={styles.eyeBtn}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons name={showPwd ? 'eye-off-outline' : 'eye-outline'} size={20} color="#546E7A" />
-              </TouchableOpacity>
-            </View>
-            {errors.password ? <Text style={styles.fieldError}>{errors.password}</Text> : null}
-          </View>
+                {/* Code chip (read-only) */}
+                <View style={styles.codeChip}>
+                  <Ionicons name="checkmark-circle" size={16} color={Colors.success} />
+                  <Text style={styles.codeChipText}>Código: <Text style={styles.codeChipCode}>{code}</Text></Text>
+                </View>
 
-          {/* Confirm password */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Repetir contraseña</Text>
-            <View style={[styles.inputRow, fieldBorder('confirm', !!errors.confirm)]}>
-              <Ionicons
-                name="lock-closed-outline"
-                size={18}
-                color={focusedField === 'confirm' ? Colors.accent : Colors.textSecondary}
-                style={styles.inputIcon}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="••••••••"
-                placeholderTextColor={Colors.textLight}
-                secureTextEntry={!showConfirm}
-                value={confirmPassword}
-                onChangeText={(t) => { setConfirmPassword(t); setErrors((p) => ({ ...p, confirm: '' })); }}
-                onFocus={() => setFocusedField('confirm')}
-                onBlur={() => setFocusedField(null)}
-              />
-              <TouchableOpacity
-                onPress={() => setShowConfirm((p) => !p)}
-                style={styles.eyeBtn}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons name={showConfirm ? 'eye-off-outline' : 'eye-outline'} size={20} color="#546E7A" />
-              </TouchableOpacity>
-            </View>
-            {errors.confirm ? <Text style={styles.fieldError}>{errors.confirm}</Text> : null}
-          </View>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Nueva contraseña</Text>
+                  <View style={[styles.inputRow, fieldBorder('pwd', !!pwdErrors.password)]}>
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={18}
+                      color={focusedField === 'pwd' ? Colors.accent : Colors.textSecondary}
+                      style={styles.inputIcon}
+                    />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Mínimo 6 caracteres"
+                      placeholderTextColor={Colors.textLight}
+                      secureTextEntry={!showPwd}
+                      value={newPassword}
+                      onChangeText={(t) => { setNewPassword(t); setPwdErrors(p => ({ ...p, password: '' })); }}
+                      onFocus={() => setFocusedField('pwd')}
+                      onBlur={() => setFocusedField(null)}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setShowPwd(p => !p)}
+                      style={styles.eyeBtn}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <Ionicons name={showPwd ? 'eye-off-outline' : 'eye-outline'} size={20} color="#546E7A" />
+                    </TouchableOpacity>
+                  </View>
+                  {pwdErrors.password ? <Text style={styles.fieldError}>{pwdErrors.password}</Text> : null}
+                </View>
 
-          <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
-            <Pressable
-              style={[styles.ctaBtn, isLoading && { opacity: 0.75 }]}
-              onPress={handleReset}
-              disabled={isLoading}
-              onPressIn={animPress}
-              onPressOut={animRelease}
-              android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
-            >
-              {isLoading ? (
-                <ActivityIndicator color={Colors.primaryDark} />
-              ) : (
-                <>
-                  <Ionicons name="checkmark-circle-outline" size={18} color={Colors.primaryDark} />
-                  <Text style={styles.ctaText}>CAMBIAR CONTRASEÑA</Text>
-                </>
-              )}
-            </Pressable>
-          </Animated.View>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Repetir contraseña</Text>
+                  <View style={[styles.inputRow, fieldBorder('confirm', !!pwdErrors.confirm)]}>
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={18}
+                      color={focusedField === 'confirm' ? Colors.accent : Colors.textSecondary}
+                      style={styles.inputIcon}
+                    />
+                    <TextInput
+                      style={styles.input}
+                      placeholder="••••••••"
+                      placeholderTextColor={Colors.textLight}
+                      secureTextEntry={!showConfirm}
+                      value={confirmPassword}
+                      onChangeText={(t) => { setConfirmPassword(t); setPwdErrors(p => ({ ...p, confirm: '' })); }}
+                      onFocus={() => setFocusedField('confirm')}
+                      onBlur={() => setFocusedField(null)}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setShowConfirm(p => !p)}
+                      style={styles.eyeBtn}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <Ionicons name={showConfirm ? 'eye-off-outline' : 'eye-outline'} size={20} color="#546E7A" />
+                    </TouchableOpacity>
+                  </View>
+                  {pwdErrors.confirm ? <Text style={styles.fieldError}>{pwdErrors.confirm}</Text> : null}
+                </View>
 
-          <TouchableOpacity
-            style={styles.resendBtn}
-            onPress={() => router.replace('/(auth)/forgot-password' as any)}
-          >
-            <Text style={styles.resendText}>¿No recibiste el código? Solicitar de nuevo</Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+                <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
+                  <Pressable
+                    style={[styles.ctaBtn, isLoading && { opacity: 0.75 }]}
+                    onPress={handleReset}
+                    disabled={isLoading}
+                    onPressIn={animPress}
+                    onPressOut={animRelease}
+                    android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
+                  >
+                    {isLoading ? (
+                      <ActivityIndicator color={Colors.primaryDark} />
+                    ) : (
+                      <>
+                        <Ionicons name="checkmark-circle-outline" size={18} color={Colors.primaryDark} />
+                        <Text style={styles.ctaText}>CAMBIAR CONTRASEÑA</Text>
+                      </>
+                    )}
+                  </Pressable>
+                </Animated.View>
+
+                <TouchableOpacity
+                  style={styles.resendBtn}
+                  onPress={() => { setStep('code'); setServerError(''); }}
+                >
+                  <Ionicons name="arrow-back" size={13} color={Colors.primaryMid} />
+                  <Text style={styles.resendText}>Volver a ingresar el código</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -297,9 +387,35 @@ const styles = StyleSheet.create({
   backBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { color: Colors.white, fontSize: 17, fontWeight: '600', letterSpacing: 0.2 },
 
+  stepRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 40,
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.divider,
+  },
+  stepDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  stepDotActive: { backgroundColor: Colors.accent, width: 14, height: 14, borderRadius: 7 },
+  stepDotDone: { backgroundColor: Colors.success },
+  stepDotInactive: { backgroundColor: Colors.border },
+  stepLine: {
+    flex: 1,
+    height: 2,
+    backgroundColor: Colors.success,
+    marginHorizontal: 6,
+  },
+  stepLineActive: { backgroundColor: Colors.border },
+
   scroll: {
     paddingHorizontal: Math.max(width * 0.06, 20),
-    paddingTop: 32,
+    paddingTop: 28,
     gap: 24,
   },
 
@@ -341,10 +457,10 @@ const styles = StyleSheet.create({
     height: 52,
     paddingRight: 12,
   },
-  codeInputRow: { height: 60 },
+  codeInputRow: { height: 62 },
   inputIcon: { paddingHorizontal: 14 },
   input: { flex: 1, fontSize: 15, color: Colors.textPrimary, paddingVertical: 0 },
-  codeInput: { fontSize: 22, fontWeight: '700', letterSpacing: 6 },
+  codeInput: { fontSize: 24, fontWeight: '700', letterSpacing: 8 },
   codeCounter: { fontSize: 12, color: Colors.textLight, fontWeight: '600', marginLeft: 6 },
   eyeBtn: { paddingHorizontal: 10, paddingVertical: 10, justifyContent: 'center', alignItems: 'center' },
   fieldError: { fontSize: 12, color: Colors.error, marginTop: 2 },
@@ -358,6 +474,19 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   serverErrorText: { flex: 1, fontSize: 13, color: Colors.error },
+
+  codeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#E8F5F0',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: Colors.success,
+  },
+  codeChipText: { fontSize: 13, color: Colors.textSecondary },
+  codeChipCode: { fontWeight: '700', color: Colors.textPrimary, letterSpacing: 2 },
 
   ctaBtn: {
     flexDirection: 'row',
@@ -377,7 +506,7 @@ const styles = StyleSheet.create({
   },
   ctaText: { fontSize: 16, fontWeight: '700', color: Colors.primaryDark, letterSpacing: 0.8 },
 
-  resendBtn: { alignItems: 'center', paddingVertical: 6 },
+  resendBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 6 },
   resendText: { fontSize: 13, color: Colors.primaryMid, fontWeight: '600' },
 
   // ── Success ──────────────────────────────────────────────────

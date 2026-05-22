@@ -363,38 +363,6 @@ export default function ProfileScreen() {
             subtitle="Nombre y foto de perfil"
             onPress={openEdit}
           />
-          <View style={styles.rowDivider} />
-          <SettingRow
-            icon="notifications-outline"
-            title="Notificaciones"
-            subtitle="Alertas de productos y mensajes"
-            soon
-          />
-          <View style={styles.rowDivider} />
-          <SettingRow
-            icon="shield-checkmark-outline"
-            title="Seguridad"
-            subtitle="Contraseña y verificación"
-            soon
-          />
-        </View>
-
-        {/* Personalization */}
-        <Text style={styles.sectionLabel}>PERSONALIZACIÓN</Text>
-        <View style={styles.settingsGroup}>
-          <SettingRow
-            icon="location-outline"
-            title="Región e Idioma"
-            subtitle="Ecuador · Español"
-            soon
-          />
-          <View style={styles.rowDivider} />
-          <SettingRow
-            icon="help-circle-outline"
-            title="Asistencia Técnica"
-            subtitle="Preguntas frecuentes y contacto"
-            soon
-          />
         </View>
 
         {/* Logout */}

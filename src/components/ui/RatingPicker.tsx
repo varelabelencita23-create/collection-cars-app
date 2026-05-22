@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   Animated,
   ActivityIndicator,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/colors';
 import { ratingsService } from '../../services/ratings.service';
@@ -28,6 +29,19 @@ export function RatingPicker({ sellerId, isSelf = false, onRated }: RatingPicker
   const [error, setError] = useState<string | null>(null);
 
   const starAnims = useRef([1, 2, 3, 4, 5].map(() => new Animated.Value(1))).current;
+  const storageKey = `rating_${sellerId}`;
+
+  useEffect(() => {
+    AsyncStorage.getItem(storageKey).then(val => {
+      if (val) {
+        const star = parseInt(val, 10);
+        if (star >= 1 && star <= 5) {
+          setSelected(star);
+          setAlreadyRated(true);
+        }
+      }
+    });
+  }, [storageKey]);
 
   if (isSelf) return null;
 
@@ -55,11 +69,13 @@ export function RatingPicker({ sellerId, isSelf = false, onRated }: RatingPicker
     setError(null);
     try {
       const result = await ratingsService.submit(sellerId, star);
+      await AsyncStorage.setItem(storageKey, String(star));
       setSubmitted(true);
       onRated?.(result.averageRating, result.totalReviews);
     } catch (err: any) {
       const status = err?.response?.status;
       if (status === 409) {
+        await AsyncStorage.setItem(storageKey, String(star));
         setAlreadyRated(true);
       } else if (status === 400) {
         setError('No podés calificarte a vos mismo.');
@@ -76,6 +92,7 @@ export function RatingPicker({ sellerId, isSelf = false, onRated }: RatingPicker
   const isDisabled = loading || submitted || alreadyRated;
   const displayStar = pressing || selected;
   const label = LABELS[displayStar] ?? '';
+  const showFilledStars = submitted || (alreadyRated && selected > 0);
 
   const headerText = submitted
     ? '¡Gracias por calificar!'
@@ -104,9 +121,9 @@ export function RatingPicker({ sellerId, isSelf = false, onRated }: RatingPicker
                 activeOpacity={0.7}
               >
                 <Ionicons
-                  name={filled ? 'star' : 'star-outline'}
+                  name={(showFilledStars ? displayStar >= star : filled) ? 'star' : 'star-outline'}
                   size={36}
-                  color={filled || isDisabled ? Colors.accent : Colors.primaryLight}
+                  color={(showFilledStars ? displayStar >= star : filled) || isDisabled ? Colors.accent : Colors.primaryLight}
                 />
               </TouchableOpacity>
             </Animated.View>
@@ -126,11 +143,12 @@ export function RatingPicker({ sellerId, isSelf = false, onRated }: RatingPicker
         <Text style={styles.labelText}>{label}</Text>
       ) : null}
 
-      {submitted && selected > 0 ? (
+      {(submitted || alreadyRated) && selected > 0 ? (
         <View style={styles.successRow}>
           <Ionicons name="checkmark-circle" size={16} color={Colors.success} />
           <Text style={styles.successText}>
-            Diste {selected} {selected === 1 ? 'estrella' : 'estrellas'}
+            {alreadyRated && !submitted ? 'Tu calificación: ' : 'Diste '}
+            {selected} {selected === 1 ? 'estrella' : 'estrellas'}
           </Text>
         </View>
       ) : null}

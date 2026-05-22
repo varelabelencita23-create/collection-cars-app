@@ -10,6 +10,7 @@ import {
   Text,
   Image,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
@@ -28,11 +29,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
 import { useStore } from '../../src/hooks/useStores';
 import { useProducts } from '../../src/hooks/useProducts';
+import { useBrands } from '../../src/hooks/useBrands';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { openWhatsApp } from '../../src/utils/openWhatsApp';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { ProductCard } from '../../src/components/product/ProductCard';
-import { CategoryChips } from '../../src/components/product/CategoryChips';
 import { StarRating } from '../../src/components/ui/StarRating';
 import { RatingPicker } from '../../src/components/ui/RatingPicker';
 import { useAuthStore } from '../../src/store/authStore';
@@ -51,9 +52,10 @@ export default function StoreScreen() {
   const [liveRating, setLiveRating] = useState<number | null>(null);
   const [liveTotalReviews, setLiveTotalReviews] = useState<number | null>(null);
 
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const { brands, loading: brandsLoading } = useBrands();
 
   // Debounce search — avoids an API call on every keystroke
   useEffect(() => {
@@ -76,10 +78,10 @@ export default function StoreScreen() {
   // Keep API filters in sync with local UI state
   useEffect(() => {
     setFilters({
-      category: selectedCategory ?? undefined,
+      brand: selectedBrand ?? undefined,
       search: debouncedSearch || undefined,
     });
-  }, [selectedCategory, debouncedSearch]);
+  }, [selectedBrand, debouncedSearch]);
 
   const waScale = useRef(new Animated.Value(1)).current;
   const press = useCallback(
@@ -341,7 +343,7 @@ export default function StoreScreen() {
           {!productsLoading && (
             <Text style={styles.catalogCount}>
               {total} {total === 1 ? 'producto' : 'productos'}
-              {selectedCategory ? ` · ${selectedCategory}` : ''}
+              {selectedBrand ? ` · ${brands.find(b => b._id === selectedBrand)?.name ?? ''}` : ''}
             </Text>
           )}
         </View>
@@ -366,8 +368,55 @@ export default function StoreScreen() {
         )}
       </View>
 
-      {/* Category chips */}
-      <CategoryChips selected={selectedCategory} onChange={setSelectedCategory} />
+      {/* Brand chips — dynamic from API */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.brandChipsScroll}
+        keyboardShouldPersistTaps="handled"
+      >
+        {brandsLoading ? (
+          <ActivityIndicator size="small" color={Colors.primaryMid} style={{ marginHorizontal: 16 }} />
+        ) : (
+          <>
+            <TouchableOpacity
+              style={[styles.brandChip, selectedBrand === null && styles.brandChipActive]}
+              onPress={() => setSelectedBrand(null)}
+              activeOpacity={0.75}
+            >
+              <Ionicons
+                name="apps-outline"
+                size={13}
+                color={selectedBrand === null ? Colors.white : Colors.textSecondary}
+              />
+              <Text style={[styles.brandChipText, selectedBrand === null && styles.brandChipTextActive]}>
+                Todos
+              </Text>
+            </TouchableOpacity>
+            {brands.map(b => (
+              <TouchableOpacity
+                key={b._id}
+                style={[styles.brandChip, selectedBrand === b._id && styles.brandChipActive]}
+                onPress={() => setSelectedBrand(b._id)}
+                activeOpacity={0.75}
+              >
+                {b.iconUrl ? (
+                  <Image source={{ uri: b.iconUrl }} style={styles.brandChipIcon} resizeMode="contain" />
+                ) : (
+                  <Ionicons
+                    name="car-outline"
+                    size={13}
+                    color={selectedBrand === b._id ? Colors.white : Colors.textSecondary}
+                  />
+                )}
+                <Text style={[styles.brandChipText, selectedBrand === b._id && styles.brandChipTextActive]}>
+                  {b.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </>
+        )}
+      </ScrollView>
 
       {/* Separator before grid */}
       <View style={styles.gridTopSep} />
@@ -384,16 +433,16 @@ export default function StoreScreen() {
       <Ionicons name="cube-outline" size={52} color={Colors.border} />
       <Text style={styles.emptyTitle}>Sin productos</Text>
       <Text style={styles.emptyText}>
-        {searchInput || selectedCategory
+        {searchInput || selectedBrand
           ? 'No hay productos que coincidan con este filtro'
           : 'Esta tienda aún no ha publicado productos'}
       </Text>
-      {(searchInput || selectedCategory) && (
+      {(searchInput || selectedBrand) && (
         <TouchableOpacity
           style={styles.clearFiltersBtn}
           onPress={() => {
             setSearchInput('');
-            setSelectedCategory(null);
+            setSelectedBrand(null);
           }}
         >
           <Text style={styles.clearFiltersBtnText}>Limpiar filtros</Text>
@@ -647,6 +696,41 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textPrimary,
     paddingVertical: 0,
+  },
+  // ── Brand chips ──────────────────────────────────────────────
+  brandChipsScroll: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  brandChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 50,
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
+    backgroundColor: Colors.surface,
+  },
+  brandChipActive: {
+    backgroundColor: Colors.primaryDark,
+    borderColor: Colors.primaryDark,
+  },
+  brandChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  brandChipTextActive: {
+    color: Colors.white,
+    fontWeight: '700',
+  },
+  brandChipIcon: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
   },
   gridTopSep: { height: 4 },
 

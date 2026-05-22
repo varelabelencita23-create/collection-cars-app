@@ -23,7 +23,9 @@ import { openWhatsApp } from '../../src/utils/openWhatsApp';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { StoreCard } from '../../src/components/store/StoreCard';
 import { StarRating } from '../../src/components/ui/StarRating';
+import { RatingPicker } from '../../src/components/ui/RatingPicker';
 import { ratingsService, SellerRatingSummary } from '../../src/services/ratings.service';
+import { useAuthStore } from '../../src/store/authStore';
 
 const { width } = Dimensions.get('window');
 const IMAGE_HEIGHT = Math.min(width * 0.9, 360);
@@ -47,10 +49,13 @@ export default function ProductDetailScreen() {
   const loading = hasLocal ? false : apiLoading;
   const error = hasLocal ? null : apiError;
 
+  const { user } = useAuthStore();
   const { favoriteIds, toggleFavorite } = useContext(FavoritesContext);
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [imageZoomVisible, setImageZoomVisible] = useState(false);
   const [sellerRating, setSellerRating] = useState<SellerRatingSummary | null>(null);
+  const [liveAvgRating, setLiveAvgRating] = useState<number | null>(null);
+  const [liveTotalReviews, setLiveTotalReviews] = useState<number | null>(null);
   const whatsappScale = useRef(new Animated.Value(1)).current;
 
   const press = (a: Animated.Value) =>
@@ -234,17 +239,31 @@ export default function ProductDetailScreen() {
             sellerAvatar={product.seller.storeInfo?.bannerImage ?? product.seller.avatar}
           />
 
-          {/* Seller rating */}
+          {/* Seller rating display */}
           {sellerRating !== null ? (
             <View style={styles.sellerRatingRow}>
               <Ionicons name="storefront-outline" size={14} color={Colors.textSecondary} />
               <Text style={styles.sellerRatingLabel}>Calificación del vendedor:</Text>
               <StarRating
-                rating={sellerRating.averageRating}
-                totalReviews={sellerRating.totalReviews}
+                rating={liveAvgRating ?? sellerRating.averageRating}
+                totalReviews={liveTotalReviews ?? sellerRating.totalReviews}
                 size="sm"
                 showCount
                 noReviewsLabel
+              />
+            </View>
+          ) : null}
+
+          {/* Rating picker — only for authenticated non-self users */}
+          {user && product?.seller?._id && user.id !== product.seller._id ? (
+            <View style={styles.ratingPickerWrap}>
+              <RatingPicker
+                sellerId={product.seller._id}
+                isSelf={false}
+                onRated={(avg, count) => {
+                  setLiveAvgRating(avg);
+                  setLiveTotalReviews(count);
+                }}
               />
             </View>
           ) : null}
@@ -461,6 +480,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: Colors.textSecondary,
+  },
+  ratingPickerWrap: {
+    marginTop: 4,
   },
   note: {
     fontSize: 12,

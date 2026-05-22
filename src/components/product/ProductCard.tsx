@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
   price: {
     fontSize: 15,
     fontWeight: '800',
-    color: Colors.accent,
+    color: Colors.primaryDark,
     letterSpacing: -0.2,
   },
   stockChip: {

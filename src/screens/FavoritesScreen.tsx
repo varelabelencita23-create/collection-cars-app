@@ -137,7 +137,7 @@ const card = StyleSheet.create({
   imgFallback: { backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
   info: { flex: 1, gap: 3 },
   name: { fontSize: 14, fontWeight: '600', color: Colors.textPrimary, lineHeight: 20 },
-  price: { fontSize: 15, fontWeight: '800', color: Colors.accent },
+  price: { fontSize: 15, fontWeight: '800', color: Colors.primaryDark },
   brand: { fontSize: 11, color: Colors.textSecondary },
   storeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   store: { fontSize: 11, color: Colors.textSecondary },
@@ -248,5 +248,5 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 32,
   },
-  exploreBtnText: { color: Colors.textPrimary, fontSize: 15, fontWeight: '800' },
+  exploreBtnText: { color: Colors.white, fontSize: 15, fontWeight: '800' },
 });

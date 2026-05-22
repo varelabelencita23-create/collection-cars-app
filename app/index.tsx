@@ -13,18 +13,11 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as SplashScreen from 'expo-splash-screen';
 import { useAuthStore } from '../src/store/authStore';
-import { authService } from '../src/services/auth.service';
 import { Colors } from '../src/constants/colors';
 
 const { width, height } = Dimensions.get('window');
 const ICON_SIZE = Math.min(width * 0.46, 180);
 const BORDER = ICON_SIZE * 0.055;
-
-function redirectByRole(role: string) {
-  if (role === 'seller') router.replace('/(seller)/home');
-  else if (role === 'admin') router.replace('/(admin)/home');
-  else router.replace('/(buyer)/home');
-}
 
 export default function SplashAnimationScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -51,24 +44,10 @@ export default function SplashAnimationScreen() {
 
     const animDone = new Promise<void>(r => setTimeout(r, 2500));
 
-    const checkAuth = async (): Promise<string | null> => {
-      await new Promise(r => setTimeout(r, 120));
-      const { token } = useAuthStore.getState();
-      if (!token) return null;
-      try {
-        const user = await authService.me();
-        useAuthStore.getState().setAuth(user, token);
-        return user.role;
-      } catch {
-        useAuthStore.getState().logout();
-        return null;
-      }
-    };
-
-    Promise.all([animDone, checkAuth()]).then(([, role]) => {
+    animDone.then(() => {
       if (cancelled) return;
-      if (role) redirectByRole(role);
-      else router.replace('/(auth)/welcome');
+      useAuthStore.getState().logout();
+      router.replace('/(auth)/welcome');
     });
 
     return () => { cancelled = true; };

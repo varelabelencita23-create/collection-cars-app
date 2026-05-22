@@ -527,27 +527,32 @@ export default function LoginScreen() {
           </View>
         )}
 
-        {/* Divider */}
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>O CONTINUAR CON</Text>
-          <View style={styles.dividerLine} />
-        </View>
+        {/* Google login temporalmente deshabilitado — reactivar cuando OAuth esté configurado correctamente */}
+        {false && (
+          <>
+            {/* Divider */}
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>O CONTINUAR CON</Text>
+              <View style={styles.dividerLine} />
+            </View>
 
-        {/* Google button */}
-        <Animated.View style={{ transform: [{ scale: googleScale }] }}>
-          <Pressable
-            style={[styles.googleBtn, (!request || isLoading) && { opacity: 0.6 }]}
-            onPress={() => promptAsync()}
-            disabled={!request || isLoading}
-            onPressIn={() => animPress(googleScale)}
-            onPressOut={() => animRelease(googleScale)}
-            android_ripple={{ color: 'rgba(0,0,0,0.06)', borderless: false }}
-          >
-            <GoogleLogo size={22} />
-            <Text style={styles.googleText}>Continuar con Google</Text>
-          </Pressable>
-        </Animated.View>
+            {/* Google button */}
+            <Animated.View style={{ transform: [{ scale: googleScale }] }}>
+              <Pressable
+                style={[styles.googleBtn, (!request || isLoading) && { opacity: 0.6 }]}
+                onPress={() => promptAsync()}
+                disabled={!request || isLoading}
+                onPressIn={() => animPress(googleScale)}
+                onPressOut={() => animRelease(googleScale)}
+                android_ripple={{ color: 'rgba(0,0,0,0.06)', borderless: false }}
+              >
+                <GoogleLogo size={22} />
+                <Text style={styles.googleText}>Continuar con Google</Text>
+              </Pressable>
+            </Animated.View>
+          </>
+        )}
       </ScrollView>
 
       {/* Phone setup modal for Google users without a saved phone number */}

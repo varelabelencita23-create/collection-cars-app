@@ -37,7 +37,7 @@ import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 const ACCENT = Colors.accent;
 const DARK = Colors.tabBarBg;
 const BORDER = Colors.border;
-const MAX_OFFER_ADS = 10;
+const MAX_OFFER_ADS = 11;
 const MAX_STORE_ADS = 11;
 
 const { width } = Dimensions.get('window');
@@ -851,29 +851,7 @@ export default function AdminOffersScreen() {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     try {
       const promos = await offersService.getAllAdmin();
-      const hasBackendDefault = promos.some(p => p.type === 'offer' && p.isDefault);
-
-      if (!hasBackendDefault) {
-        const [activeVal, posVal] = await Promise.all([
-          AsyncStorage.getItem(OFERTA_PALLETA_ACTIVE_KEY),
-          AsyncStorage.getItem(OFERTA_PALLETA_POSITION_KEY),
-        ]);
-        const synth: Promotion = {
-          _id: OFERTA_PALLETA_ID,
-          type: 'offer',
-          imageUrl: '',
-          isActive: activeVal !== 'false',
-          isDefault: true,
-          order: -1,
-          createdAt: '',
-        };
-        const offerPromos = promos.filter(p => p.type === 'offer');
-        const pos = posVal !== null ? Math.min(parseInt(posVal, 10), offerPromos.length) : 0;
-        offerPromos.splice(pos, 0, synth);
-        setPromotions([...promos.filter(p => p.type !== 'offer'), ...offerPromos]);
-      } else {
-        setPromotions(promos);
-      }
+      setPromotions(promos);
     } catch {
       setPromotions([]);
     } finally {

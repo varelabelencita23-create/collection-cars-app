@@ -60,7 +60,7 @@ function StoreDetailModal({
     const action = seller.isActive ? 'suspender' : 'activar';
     Alert.alert(
       `${seller.isActive ? 'Suspender' : 'Activar'} tienda`,
-      `¿Estás seguro de que querés ${action} la tienda de ${seller.name}?`,
+      `¿Estás seguro de que quieres ${action} la tienda de ${seller.name}?`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -180,15 +180,13 @@ function StoreDetailModal({
                 <View key={p._id} style={dm.productRow}>
                   <View style={dm.productThumb}>
                     {p.images?.[0] ? (
-                      <View style={{ flex: 1 }}>
-                        <Ionicons name="car-sport-outline" size={20} color="#90A4AE" style={{ display: 'none' }} />
-                      </View>
+                      <Image source={{ uri: p.images[0] }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                     ) : (
                       <Ionicons name="car-sport-outline" size={20} color="#90A4AE" />
                     )}
                   </View>
                   <View style={dm.productInfo}>
-                    <Text style={dm.productName} numberOfLines={1}>{p.title}</Text>
+                    <Text style={dm.productName} numberOfLines={1}>{p.title ?? p.model ?? '—'}</Text>
                     <Text style={dm.productPrice}>{formatPrice(p.price)}</Text>
                   </View>
                 </View>
@@ -327,6 +325,7 @@ export default function AdminStoresScreen() {
 
   const handleStatusChanged = (id: string, isActive: boolean) => {
     queryClient.invalidateQueries({ queryKey: ['stores'] });
+    queryClient.invalidateQueries({ queryKey: ['products'] });
     setSellers(prev =>
       prev.map(s => s._id === id ? { ...s, isActive } : s)
         .sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0))

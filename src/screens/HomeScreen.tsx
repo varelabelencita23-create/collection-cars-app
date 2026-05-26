@@ -44,6 +44,58 @@ function getStoreRoute(storeId: string): string {
   return `/store/${storeId}`;
 }
 
+// ─── Banner Image — handles loading, error fallback and fade-in ───────────────
+
+function BannerImage({ uri }: { uri: string }) {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(0.45)).current;
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(false);
+
+  const isValid = typeof uri === 'string' && uri.startsWith('http');
+
+  useEffect(() => {
+    if (!isValid || error) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 0.85, duration: 850, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 0.45, duration: 850, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [isValid, error]);
+
+  if (!isValid || error) {
+    return (
+      <Image source={bannerOfertasDefault} style={StyleSheet.absoluteFill} resizeMode="cover" />
+    );
+  }
+
+  return (
+    <>
+      {!loaded && (
+        <Animated.View
+          style={[StyleSheet.absoluteFill, { backgroundColor: Colors.divider, opacity: pulseAnim }]}
+        />
+      )}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          onLoad={() => {
+            setLoaded(true);
+            pulseAnim.stopAnimation();
+            Animated.timing(fadeAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+          }}
+          onError={() => setError(true)}
+        />
+      </Animated.View>
+    </>
+  );
+}
+
 // ─── Story Viewer ──────────────────────────────────────────────────────────────
 
 function StoryViewer({
@@ -236,9 +288,8 @@ export default function HomeScreen({ profileRoute }: Props) {
   useFocusEffect(
     useCallback(() => {
       queryClient.invalidateQueries({ queryKey: ['products'] });
-      queryClient.invalidateQueries({ queryKey: ['brands'] });
       queryClient.invalidateQueries({ queryKey: ['promotions'] });
-    }, [queryClient]),
+    }, [queryClient])
   );
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -272,8 +323,7 @@ export default function HomeScreen({ profileRoute }: Props) {
   const { data: allPromos = [], isLoading: bannersLoading, isError: bannersError } = useQuery({
     queryKey: ['promotions'],
     queryFn: () => offersService.getAll(),
-    staleTime: 0,
-    retry: 1,
+    staleTime: 5 * 60 * 1000, // 5 min — promotions are admin-managed, eventual consistency is fine
   });
   const banners = allPromos.filter(o => o.isActive && o.type === 'offer');
   const storePromos = allPromos.filter(o => o.isActive && o.type === 'new_store');
@@ -307,13 +357,8 @@ export default function HomeScreen({ profileRoute }: Props) {
     activeFilters.minRating > 0;
 
   const productList = useMemo(() => {
-    let list = rawProducts.filter(p => {
-      const seller = p.seller;
-      if (!seller) return true;
-      if (seller.isActive === false) return false;
-      if (seller.sellerStatus === 'paused') return false;
-      return true;
-    });
+    // Backend already filters inactive/paused sellers — no need to duplicate here.
+    let list = rawProducts;
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter(p =>
@@ -384,7 +429,7 @@ export default function HomeScreen({ profileRoute }: Props) {
         </View>
       ) : banners.length === 0 ? (
         <View style={styles.bannerContainer}>
-          <Image source={bannerOfertasDefault} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+          <Image source={bannerOfertasDefault} style={StyleSheet.absoluteFill} resizeMode="cover" />
         </View>
       ) : (
         <View style={styles.bannerContainer}>
@@ -396,6 +441,7 @@ export default function HomeScreen({ profileRoute }: Props) {
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             scrollEventThrottle={16}
+            style={{ flex: 1 }}
             onScrollBeginDrag={() => {
               if (bannerAutoRef.current) clearInterval(bannerAutoRef.current);
             }}
@@ -424,7 +470,7 @@ export default function HomeScreen({ profileRoute }: Props) {
                   setStoryVisible(true);
                 }}
               >
-                <Image source={{ uri: item.imageUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                <BannerImage uri={item.imageUrl} />
               </TouchableOpacity>
             )}
           />
@@ -868,16 +914,16 @@ const styles = StyleSheet.create({
   // ── Banner ────────────────────────────────────────────────────
   bannerContainer: {
     marginTop: 20,
-    marginBottom: 6,
+    marginBottom: 8,
     height: BANNER_HEIGHT,
-    borderRadius: 18,
+    borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: Colors.primaryDeep,
+    backgroundColor: Colors.divider,
     shadowColor: Colors.shadowGreen,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    elevation: 7,
   },
   bannerSkeleton: { backgroundColor: Colors.divider },
   bannerPlaceholder: {
@@ -891,7 +937,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-  bannerItem: { width: BANNER_WIDTH, height: BANNER_HEIGHT },
+  bannerItem: { width: BANNER_WIDTH, height: BANNER_HEIGHT, overflow: 'hidden' },
   bannerBottomOverlay: {
     position: 'absolute', bottom: 0, left: 0, right: 0, height: 70,
   },

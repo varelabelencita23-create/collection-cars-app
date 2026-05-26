@@ -5,8 +5,8 @@ export function useBrands() {
   const { data, isLoading, error } = useQuery<Brand[]>({
     queryKey: ['brands'],
     queryFn: () => brandsService.getAll(),
-    staleTime: 0,
-    retry: 2,
+    staleTime: 10 * 60 * 1000, // 10 min — brand catalog changes are admin-driven and rare
+    gcTime: 30 * 60 * 1000,
   });
   return {
     brands: Array.isArray(data) ? data : [],

@@ -10,6 +10,7 @@ export interface SellerRef {
   _id: string;
   name: string;
   avatar?: string;
+  phone?: string;
   isActive?: boolean;
   sellerStatus?: string;
   averageRating?: number;
@@ -28,7 +29,7 @@ export interface SellerRef {
 
 export interface Product {
   _id: string;
-  title: string;
+  title?: string;
   model?: string;
   description: string;
   price: number;

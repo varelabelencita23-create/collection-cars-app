@@ -16,6 +16,8 @@ export interface Promotion {
   imageUrl: string;
   linkedStoreId?: LinkedStore;
   isActive: boolean;
+  isDefault: boolean;
+  order: number;
   createdAt: string;
 }
 
@@ -36,8 +38,9 @@ export const offersService = {
     }
   },
 
-  removeStoreAd: async (id: string): Promise<void> => {
-    await api.delete(`/promotions/store/${id}`);
+  /** Deletes ALL promotions linked to a given store (cascade). Expects the seller's User _id, NOT a promotion _id. */
+  removeAllStoreAds: async (storeId: string): Promise<void> => {
+    await api.delete(`/promotions/store/${storeId}`);
   },
 
   create: async (formData: FormData): Promise<Promotion> => {
@@ -55,5 +58,14 @@ export const offersService = {
 
   remove: async (id: string): Promise<void> => {
     await api.delete(`/promotions/${id}`);
+  },
+
+  reorder: async (id: string, order: number): Promise<void> => {
+    await api.patch(`/promotions/${id}`, { order });
+  },
+
+  setDefault: async (id: string, isDefault: boolean): Promise<Promotion> => {
+    const { data } = await api.patch<{ success: boolean; promotion: Promotion }>(`/promotions/${id}`, { isDefault });
+    return data.promotion;
   },
 };

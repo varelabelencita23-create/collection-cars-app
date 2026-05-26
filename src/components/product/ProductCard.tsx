@@ -43,6 +43,9 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
   const sellerLogoUri = seller?.storeInfo?.bannerImage ?? seller?.avatar;
   const sellerDisplayName = seller?.storeInfo?.storeName ?? seller?.name ?? '';
   const brandName = brand?.name ?? '';
+  // "Otros" is the fallback system brand — don't display it; it conveys no useful info to buyers
+  const displayBrandName = brandName === 'Otros' ? '' : brandName;
+  const displayTitle = product.title?.trim() || [displayBrandName, product.model].filter(Boolean).join(' ') || 'Sin título';
   const inStock = product.stock > 0;
 
   const CONDITION_MAP: Record<string, { label: string; bg: string }> = {
@@ -128,10 +131,10 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
 
         {/* Product info */}
         <View style={styles.info}>
-          {brandName ? (
-            <Text style={styles.brandName} numberOfLines={1}>{brandName}</Text>
+          {displayBrandName ? (
+            <Text style={styles.brandName} numberOfLines={1}>{displayBrandName}</Text>
           ) : null}
-          <Text style={styles.title} numberOfLines={2}>{product.title}</Text>
+          <Text style={styles.title} numberOfLines={2}>{displayTitle}</Text>
           <Text style={styles.price}>{formatPrice(product.price)}</Text>
           <View style={[styles.stockChip, inStock ? styles.stockIn : styles.stockOut]}>
             <Text style={[styles.stockText, inStock ? styles.stockTextIn : styles.stockTextOut]}>

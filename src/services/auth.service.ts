@@ -1,5 +1,7 @@
+import axios from 'axios';
 import api from './api';
 import { User } from '../store/authStore';
+import { Config } from '../constants/config';
 
 export interface LoginPayload {
   email: string;
@@ -17,6 +19,7 @@ export interface RegisterPayload {
 export interface AuthResponse {
   user: User;
   token: string;
+  refreshToken: string;
 }
 
 export interface GoogleAuthResponse extends AuthResponse {
@@ -24,13 +27,24 @@ export interface GoogleAuthResponse extends AuthResponse {
 }
 
 export const authService = {
-  login: async (payload: LoginPayload): Promise<AuthResponse> => {
-    const { data } = await api.post<AuthResponse>('/auth/login', payload);
+  // Returns { message } — does NOT return a token. User must verify email first.
+  register: async (payload: RegisterPayload): Promise<{ message: string }> => {
+    const { data } = await api.post<{ message: string }>('/auth/register', payload);
     return data;
   },
 
-  register: async (payload: RegisterPayload): Promise<AuthResponse> => {
-    const { data } = await api.post<AuthResponse>('/auth/register', payload);
+  verifyEmail: async (email: string, code: string): Promise<AuthResponse> => {
+    const { data } = await api.post<AuthResponse>('/auth/verify-email', { email, code });
+    return data;
+  },
+
+  resendCode: async (email: string): Promise<{ message: string }> => {
+    const { data } = await api.post<{ message: string }>('/auth/resend-code', { email });
+    return data;
+  },
+
+  login: async (payload: LoginPayload): Promise<AuthResponse> => {
+    const { data } = await api.post<AuthResponse>('/auth/login', payload);
     return data;
   },
 
@@ -39,17 +53,28 @@ export const authService = {
     return data;
   },
 
-  logout: async (): Promise<void> => {
-    try { await api.post('/auth/logout'); } catch {}
+  // Logout uses raw axios to bypass the auth interceptor — token may already be expired
+  logout: async (refreshToken?: string | null): Promise<void> => {
+    try {
+      await axios.post(
+        `${Config.API_BASE_URL}/api/auth/logout`,
+        { refreshToken: refreshToken ?? undefined },
+        { headers: { 'Content-Type': 'application/json' } }
+      );
+    } catch {}
   },
 
   me: async (): Promise<User> => {
-    const { data } = await api.get<User>('/auth/me');
-    return data;
+    const { data } = await api.get<{ success: boolean; user: User }>('/auth/me');
+    return data.user;
   },
 
   forgotPassword: async (email: string): Promise<void> => {
     await api.post('/auth/forgot-password', { email });
+  },
+
+  verifyResetCode: async (email: string, code: string): Promise<void> => {
+    await api.post('/auth/verify-reset-code', { email, code });
   },
 
   resetPassword: async (email: string, code: string, newPassword: string): Promise<void> => {

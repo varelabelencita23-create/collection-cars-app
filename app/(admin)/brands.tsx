@@ -466,6 +466,7 @@ export default function BrandsScreen() {
           onPress: async () => {
             try {
               await brandsService.deleteById(brand._id);
+              queryClient.invalidateQueries({ queryKey: ['brands'] });
               setBrands(prev => prev.filter(b => b._id !== brand._id));
             } catch {
               Alert.alert('Error', 'No se pudo eliminar la marca.');

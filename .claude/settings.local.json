@@ -74,7 +74,12 @@
       "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\" -Depth 1 | Where-Object { $_.Name -ne \"node_modules\" } | Select-Object Name, PSIsContainer)",
       "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\" -Recurse | Where-Object { !$_.PSIsContainer } | Select-Object FullName)",
       "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\" -Recurse | Where-Object { !$_.PSIsContainer } | Select-Object -ExpandProperty FullName | ForEach-Object { $_.Replace\\(\"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\\\\\", \"\"\\) })",
-      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\\\\app\" -Recurse | Where-Object { !$_.PSIsContainer } | Select-Object FullName)"
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\\\\app\" -Recurse | Where-Object { !$_.PSIsContainer } | Select-Object FullName)",
+      "Bash(ls src/routes)",
+      "Bash(dir src\\\\routes)",
+      "Bash(ls src *)",
+      "Bash(git restore *)",
+      "Bash(npx expo-doctor *)"
     ]
   }
 }

@@ -91,13 +91,20 @@ export default function ProductDetailScreen() {
   const currentImage = images[selectedImageIdx] as string | null;
   const isFav = favoriteIds.includes(product._id);
 
-  const whatsappNumber = product.seller?.storeInfo?.whatsappNumber ?? '';
+  const brandName = (product.brand as any)?.name ?? '';
+  const displayBrandName = brandName === 'Otros' ? '' : brandName;
+  const displayTitle = product.title?.trim() || [displayBrandName, product.model].filter(Boolean).join(' ') || 'Sin título';
+
+  const whatsappNumber =
+    product.seller?.storeInfo?.whatsappNumber ||
+    product.seller?.phone ||
+    '';
 
   const handleWhatsApp = () => {
     if (!whatsappNumber) return;
     openWhatsApp(
       whatsappNumber,
-      `Hola! Me interesa "${product.title}" que encontré en Cars Collections. ¿Sigue disponible?`
+      `Hola! Me interesa "${displayTitle}" que encontré en Cars Collections. ¿Sigue disponible?`
     );
   };
 
@@ -142,7 +149,7 @@ export default function ProductDetailScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>{product.title}</Text>
+        <Text style={styles.headerTitle} numberOfLines={1}>{displayTitle}</Text>
         <View style={{ width: 38 }} />
       </LinearGradient>
 
@@ -213,7 +220,7 @@ export default function ProductDetailScreen() {
         <View style={styles.infoContainer}>
 
           {/* Title */}
-          <Text style={styles.productName}>{product.title}</Text>
+          <Text style={styles.productName}>{displayTitle}</Text>
 
           {/* Price */}
           <View style={styles.priceRow}>

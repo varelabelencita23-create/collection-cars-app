@@ -1,25 +1,24 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../store/authStore';
 import { authService, LoginPayload, RegisterPayload } from '../services/auth.service';
 import { usersService } from '../services/users.service';
+import { clearPersistedCache } from '../lib/queryClient';
 
 export function useAuth() {
   const { setAuth, logout: storeLogout, updateUser, isLoading, setLoading } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [pendingPhone, setPendingPhone] = useState(false);
-  const queryClient = useQueryClient();
 
   const login = async (payload: LoginPayload) => {
     setLoading(true);
     setError(null);
     try {
-      const { user, token } = await authService.login(payload);
-      setAuth(user, token);
+      const { user, token, refreshToken } = await authService.login(payload);
+      setAuth(user, token, refreshToken);
       redirectByRole(user.role);
     } catch (err: unknown) {
-      setError(extractError(err) ?? 'Credenciales incorrectas. Intentá de nuevo.');
+      setError(extractError(err) ?? 'Credenciales incorrectas. Intenta de nuevo.');
     } finally {
       setLoading(false);
     }
@@ -29,11 +28,36 @@ export function useAuth() {
     setLoading(true);
     setError(null);
     try {
-      const { user, token } = await authService.register(payload);
-      setAuth(user, token);
+      // register no devuelve JWT — el usuario debe verificar el email primero
+      await authService.register(payload);
+      router.push({
+        pathname: '/(auth)/verify-email' as any,
+        params: { email: payload.email.trim().toLowerCase() },
+      });
+    } catch (err: unknown) {
+      // Timeout means account was likely created but email send was slow — go to verify anyway
+      if (isAxiosTimeout(err)) {
+        router.push({
+          pathname: '/(auth)/verify-email' as any,
+          params: { email: payload.email.trim().toLowerCase() },
+        });
+        return;
+      }
+      setError(extractError(err) ?? 'Error al registrarse. Intenta de nuevo.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const verifyEmail = async (email: string, code: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { user, token, refreshToken } = await authService.verifyEmail(email, code);
+      setAuth(user, token, refreshToken);
       redirectByRole(user.role);
     } catch (err: unknown) {
-      setError(extractError(err) ?? 'Error al registrarse. Intentá de nuevo.');
+      setError(extractError(err) ?? 'Código inválido o expirado.');
     } finally {
       setLoading(false);
     }
@@ -43,15 +67,15 @@ export function useAuth() {
     setLoading(true);
     setError(null);
     try {
-      const { user, token, requiresPhone } = await authService.googleAuth(idToken);
-      setAuth(user, token);
+      const { user, token, refreshToken, requiresPhone } = await authService.googleAuth(idToken);
+      setAuth(user, token, refreshToken);
       if (requiresPhone) {
         setPendingPhone(true);
       } else {
         redirectByRole(user.role);
       }
     } catch (err: unknown) {
-      setError(extractError(err) ?? 'Error al iniciar sesión con Google. Intentá de nuevo.');
+      setError(extractError(err) ?? 'Error al iniciar sesión con Google. Intenta de nuevo.');
     } finally {
       setLoading(false);
     }
@@ -67,7 +91,7 @@ export function useAuth() {
       const { user } = useAuthStore.getState();
       if (user) redirectByRole(user.role);
     } catch (err: unknown) {
-      setError(extractError(err) ?? 'Error al guardar el teléfono. Intentá de nuevo.');
+      setError(extractError(err) ?? 'Error al guardar el teléfono. Intenta de nuevo.');
     } finally {
       setLoading(false);
     }
@@ -80,15 +104,17 @@ export function useAuth() {
   };
 
   const logout = async () => {
-    try { await authService.logout(); } catch {}
+    const { refreshToken } = useAuthStore.getState();
+    try { await authService.logout(refreshToken); } catch {}
+    clearPersistedCache();
     storeLogout();
-    queryClient.clear();
     router.replace('/(auth)/welcome');
   };
 
   return {
     login,
     register,
+    verifyEmail,
     loginWithGoogle,
     submitPhone,
     dismissPendingPhone,
@@ -112,4 +138,10 @@ function extractError(err: unknown): string | null {
     return resp?.data?.message ?? null;
   }
   return null;
+}
+
+function isAxiosTimeout(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as Record<string, unknown>;
+  return e.code === 'ECONNABORTED' || (!e.response && e.code === 'ERR_NETWORK');
 }

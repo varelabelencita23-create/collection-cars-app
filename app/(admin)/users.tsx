@@ -129,7 +129,7 @@ export default function AdminUsersScreen() {
 
     actions.push({ text: 'Cancelar', style: 'cancel' });
 
-    Alert.alert(`Acciones: ${storeName}`, 'Seleccioná una acción para este vendedor.', actions);
+    Alert.alert(`Acciones: ${storeName}`, 'Selecciona una acción para este vendedor.', actions);
   };
 
   const confirmSuspend = (seller: AdminSeller) => {

@@ -26,6 +26,7 @@ import { useAuth } from '../../src/hooks/useAuth';
 import { useAuthStore } from '../../src/store/authStore';
 import { usersService } from '../../src/services/users.service';
 import { formatDateES } from '../../src/utils/formatDate';
+import { suggestionsService } from '../../src/services/suggestions.service';
 
 const { width } = Dimensions.get('window');
 
@@ -81,11 +82,29 @@ export default function ProfileScreen() {
   const [editAvatar, setEditAvatar] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [saving, setSaving] = useState(false);
   const [showPickerSheet, setShowPickerSheet] = useState(false);
+  const [suggestionVisible, setSuggestionVisible] = useState(false);
+  const [suggestionText, setSuggestionText] = useState('');
+  const [sendingSuggestion, setSendingSuggestion] = useState(false);
+
+  const handleSendSuggestion = async () => {
+    if (!suggestionText.trim()) return;
+    setSendingSuggestion(true);
+    try {
+      await suggestionsService.create(suggestionText.trim());
+      setSuggestionVisible(false);
+      setSuggestionText('');
+      Alert.alert('¡Gracias!', 'Tu sugerencia fue enviada correctamente.');
+    } catch {
+      Alert.alert('Error', 'No se pudo enviar la sugerencia. Intenta de nuevo.');
+    } finally {
+      setSendingSuggestion(false);
+    }
+  };
 
   const handleLogout = () => {
     Alert.alert(
       'Cerrar sesión',
-      '¿Estás seguro de que querés cerrar sesión?',
+      '¿Estás seguro de que quieres cerrar sesión?',
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Cerrar sesión', style: 'destructive', onPress: logout },
@@ -150,7 +169,7 @@ export default function ProfileScreen() {
       setEditVisible(false);
       Alert.alert('¡Perfil actualizado!', 'Los cambios se guardaron correctamente.');
     } catch {
-      Alert.alert('Error', 'No se pudo guardar. Intentá de nuevo.');
+      Alert.alert('Error', 'No se pudo guardar. Intenta de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -181,6 +200,38 @@ export default function ProfileScreen() {
         <Text style={styles.headerTitle}>Perfil</Text>
         <View style={styles.homeBtn} />
       </LinearGradient>
+
+      {/* Suggestion modal */}
+      <Modal visible={suggestionVisible} animationType="slide" transparent onRequestClose={() => setSuggestionVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalSheet}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Enviar sugerencia</Text>
+            <TextInput
+              style={[styles.inputField, { height: 110, textAlignVertical: 'top', paddingTop: 12 }]}
+              value={suggestionText}
+              onChangeText={setSuggestionText}
+              placeholder="Contanos qué mejorarías o qué te gustaría ver en la app..."
+              placeholderTextColor={Colors.textLight}
+              multiline
+              maxLength={1000}
+              editable={!sendingSuggestion}
+            />
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => { setSuggestionVisible(false); setSuggestionText(''); }} disabled={sendingSuggestion}>
+                <Text style={styles.modalCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.modalSaveBtn, sendingSuggestion && { opacity: 0.6 }]} onPress={handleSendSuggestion} disabled={sendingSuggestion}>
+                {sendingSuggestion ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.modalSaveText}>Enviar</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
 
       {/* Edit profile modal */}
       <Modal visible={editVisible} animationType="slide" transparent onRequestClose={() => setEditVisible(false)}>
@@ -327,7 +378,7 @@ export default function ProfileScreen() {
             </View>
             <View style={styles.sellerStatusInfo}>
               <Text style={[styles.sellerStatusTitle, { color: Colors.error }]}>Solicitud rechazada</Text>
-              <Text style={styles.sellerStatusSub}>Podés volver a intentarlo</Text>
+              <Text style={styles.sellerStatusSub}>Puedes volver a intentarlo</Text>
             </View>
             <TouchableOpacity
               style={styles.retryBtn}
@@ -348,7 +399,7 @@ export default function ProfileScreen() {
             </View>
             <View style={styles.sellerBtnInfo}>
               <Text style={styles.sellerBtnTitle}>Convertirte en vendedor</Text>
-              <Text style={styles.sellerBtnSub}>Publicá tus coleccionables</Text>
+              <Text style={styles.sellerBtnSub}>Publica tus coleccionables</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={Colors.primaryLight} />
           </TouchableOpacity>
@@ -362,6 +413,16 @@ export default function ProfileScreen() {
             title="Información Personal"
             subtitle="Nombre y foto de perfil"
             onPress={openEdit}
+          />
+        </View>
+
+        {/* Sugerencias */}
+        <View style={styles.settingsGroup}>
+          <SettingRow
+            icon="chatbubble-ellipses-outline"
+            title="Enviar sugerencia"
+            subtitle="Ayudanos a mejorar la app"
+            onPress={() => setSuggestionVisible(true)}
           />
         </View>
 

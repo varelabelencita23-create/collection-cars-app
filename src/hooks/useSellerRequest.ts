@@ -54,10 +54,6 @@ export function useSellerRequest() {
       fd.append('productPhoto1', toFile(data.productPhoto1, 'product1') as any);
       fd.append('productPhoto2', toFile(data.productPhoto2, 'product2') as any);
 
-      for (const [key, value] of (fd as any).entries()) {
-        console.log('FormData key:', key, '| type:', typeof value);
-      }
-
       await api.post('/seller-requests', fd, {
         timeout: 120000,
         headers: { 'Content-Type': 'multipart/form-data' },
@@ -73,7 +69,7 @@ export function useSellerRequest() {
         return;
       }
       const msg = e?.response?.data?.message;
-      setError(Array.isArray(msg) ? msg[0] : (msg ?? 'Error al enviar la solicitud. Intentá de nuevo.'));
+      setError(Array.isArray(msg) ? msg[0] : (msg ?? 'Error al enviar la solicitud. Intenta de nuevo.'));
     } finally {
       setLoading(false);
     }

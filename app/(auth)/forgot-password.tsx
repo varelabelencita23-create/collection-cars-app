@@ -34,7 +34,7 @@ export default function ForgotPasswordScreen() {
 
   const validate = (): boolean => {
     if (!email.trim()) { setEmailError('El correo es requerido'); return false; }
-    if (!/\S+@\S+\.\S+/.test(email)) { setEmailError('Ingresá un correo válido'); return false; }
+    if (!/\S+@\S+\.\S+/.test(email)) { setEmailError('Ingresa un correo válido'); return false; }
     return true;
   };
 
@@ -46,7 +46,7 @@ export default function ForgotPasswordScreen() {
       await authService.forgotPassword(email.trim().toLowerCase());
       setSent(true);
     } catch {
-      setServerError('No se pudo enviar el correo. Intentá de nuevo.');
+      setServerError('No se pudo enviar el correo. Intenta de nuevo.');
     } finally {
       setIsLoading(false);
     }
@@ -96,7 +96,7 @@ export default function ForgotPasswordScreen() {
           </View>
           <Text style={styles.title}>¿Olvidaste tu contraseña?</Text>
           <Text style={styles.subtitle}>
-            Ingresá tu correo electrónico y te enviamos un código de 6 dígitos para restablecerla.
+            Ingresa tu correo electrónico y te enviaremos un código de 6 dígitos para restablecerla.
           </Text>
         </View>
 
@@ -106,7 +106,7 @@ export default function ForgotPasswordScreen() {
             <Ionicons name="checkmark-circle" size={48} color={Colors.success} />
             <Text style={styles.sentTitle}>¡Código enviado!</Text>
             <Text style={styles.sentText}>
-              Revisá tu bandeja de entrada en{' '}
+              Revisa tu bandeja de entrada en{' '}
               <Text style={styles.sentEmail}>{email}</Text>.
               {'\n'}El código expira en 15 minutos.
             </Text>

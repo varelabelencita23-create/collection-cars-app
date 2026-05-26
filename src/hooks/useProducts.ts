@@ -21,8 +21,7 @@ export function useProducts(initialFilters: Omit<ProductFilters, 'page'> = {}) {
     initialPageParam: 1,
     getNextPageParam: (lastPage: ProductsResponse) =>
       lastPage.page < lastPage.pages ? lastPage.page + 1 : undefined,
-    staleTime: 0,
-    retry: 2,
+    staleTime: 2 * 60 * 1000, // 2 min — fresh enough without hammering the API on every navigation
   });
 
   const products = data?.pages.flatMap((p) => p.products) ?? [];

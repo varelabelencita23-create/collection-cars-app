@@ -7,6 +7,7 @@ export interface Brand {
   promoImageUrl?: string;
   productCount?: number;
   order?: number;
+  isSystemBrand?: boolean;
 }
 
 const appendFile = (fd: FormData, key: string, uri: string) => {

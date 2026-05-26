@@ -928,7 +928,7 @@ export default function AdminRequestsScreen() {
   const handleReject = (item: SellerRequest) => {
     Alert.alert(
       'Rechazar solicitud',
-      `¿Rechazar a "${item.businessName}"? Para agregar un motivo, usá "Ver detalle".`,
+      `¿Rechazar a "${item.businessName}"? Para agregar un motivo, usa "Ver detalle".`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {

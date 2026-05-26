@@ -28,10 +28,12 @@ export interface User {
 interface AuthState {
   user: User | null;
   token: string | null;
+  refreshToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   _hasHydrated: boolean;
-  setAuth: (user: User, token: string) => void;
+  setAuth: (user: User, token: string, refreshToken: string) => void;
+  setTokens: (token: string, refreshToken: string) => void;
   updateUser: (partial: Partial<User>) => void;
   logout: () => void;
   setLoading: (loading: boolean) => void;
@@ -49,18 +51,22 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: null,
       token: null,
+      refreshToken: null,
       isAuthenticated: false,
       isLoading: false,
       _hasHydrated: false,
 
-      setAuth: (user: User, token: string) =>
-        set({ user, token, isAuthenticated: true, isLoading: false }),
+      setAuth: (user: User, token: string, refreshToken: string) =>
+        set({ user, token, refreshToken, isAuthenticated: true, isLoading: false }),
+
+      setTokens: (token: string, refreshToken: string) =>
+        set({ token, refreshToken }),
 
       updateUser: (partial: Partial<User>) =>
         set(state => ({ user: state.user ? { ...state.user, ...partial } : null })),
 
       logout: () =>
-        set({ user: null, token: null, isAuthenticated: false }),
+        set({ user: null, token: null, refreshToken: null, isAuthenticated: false }),
 
       setLoading: (isLoading: boolean) => set({ isLoading }),
 
@@ -72,6 +78,7 @@ export const useAuthStore = create<AuthState>()(
       partialize: (state) => ({
         user: state.user,
         token: state.token,
+        refreshToken: state.refreshToken,
         isAuthenticated: state.isAuthenticated,
       }),
       onRehydrateStorage: () => (state) => {

@@ -135,7 +135,7 @@ export default function FavoritesScreen() {
   const handleClearAll = () => {
     Alert.alert(
       'Eliminar todos',
-      '¿Estás seguro de que querés eliminar todos los favoritos?',
+      '¿Estás seguro de que quieres eliminar todos los favoritos?',
       [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Eliminar', style: 'destructive', onPress: clearAll },

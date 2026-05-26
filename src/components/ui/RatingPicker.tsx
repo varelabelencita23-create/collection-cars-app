@@ -78,10 +78,10 @@ export function RatingPicker({ sellerId, isSelf = false, onRated }: RatingPicker
         await AsyncStorage.setItem(storageKey, String(star));
         setAlreadyRated(true);
       } else if (status === 400) {
-        setError('No podés calificarte a vos mismo.');
+        setError('No puedes calificarte a ti mismo.');
         setSelected(0);
       } else {
-        setError('Error al enviar. Intentá de nuevo.');
+        setError('Error al enviar. Intenta de nuevo.');
         setSelected(0);
       }
     } finally {
@@ -98,7 +98,7 @@ export function RatingPicker({ sellerId, isSelf = false, onRated }: RatingPicker
     ? '¡Gracias por calificar!'
     : alreadyRated
     ? 'Ya calificaste esta tienda'
-    : 'Calificá esta tienda';
+    : 'Califica esta tienda';
 
   return (
     <View style={styles.container}>

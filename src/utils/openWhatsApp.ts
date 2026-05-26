@@ -15,9 +15,9 @@ export async function openWhatsApp(phone: string, message = ''): Promise<void> {
     if (supported) {
       await Linking.openURL(url);
     } else {
-      Alert.alert('WhatsApp no disponible', 'No se pudo abrir WhatsApp. Instalá la app o intentá desde el navegador.');
+      Alert.alert('WhatsApp no disponible', 'No se pudo abrir WhatsApp. Instala la app o intenta desde el navegador.');
     }
   } catch {
-    Alert.alert('Error', 'No se pudo abrir WhatsApp. Intentá de nuevo.');
+    Alert.alert('Error', 'No se pudo abrir WhatsApp. Intenta de nuevo.');
   }
 }

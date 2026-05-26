@@ -191,7 +191,7 @@ export default function SellerRequestScreen() {
     if (!description.trim())             return 'La descripción es obligatoria.';
     if (!experience.trim())              return 'Los años de experiencia son obligatorios.';
     if (!contactName.trim())             return 'El nombre completo es obligatorio.';
-    if (!contactEmail.trim() || !contactEmail.includes('@')) return 'Ingresá un email válido.';
+    if (!contactEmail.trim() || !contactEmail.includes('@')) return 'Ingresa un email válido.';
     if (!contactPhone.trim())            return 'El teléfono es obligatorio.';
     if (!cedulaPhoto)                    return 'La foto de cédula es obligatoria.';
     if (!productPhoto1 || !productPhoto2) return 'Las 2 fotos de productos son obligatorias.';

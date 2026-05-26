@@ -124,14 +124,14 @@ export default function LoginScreen() {
       if (idToken) {
         loginWithGoogle(idToken);
       } else {
-        setError('No se recibió el token de Google. Verificá que el App sea un build de desarrollo, no Expo Go.');
+        setError('No se recibió el token de Google. Verifica que el App sea un build de desarrollo, no Expo Go.');
       }
     } else if (response?.type === 'error') {
       const errMsg = response.error?.message ?? '';
       setError(
         errMsg.includes('redirect_uri_mismatch')
-          ? 'URI de redirección no autorizada. Contactá al administrador.'
-          : errMsg || 'Error al conectar con Google. Intentá de nuevo.',
+          ? 'URI de redirección no autorizada. Contacta al administrador.'
+          : errMsg || 'Error al conectar con Google. Intenta de nuevo.',
       );
     }
   }, [response]);
@@ -245,12 +245,12 @@ export default function LoginScreen() {
             </View>
           </LinearGradient>
           <Text style={styles.welcome}>
-            {tab === 'login' ? 'Bienvenido de vuelta' : 'Creá tu cuenta'}
+            {tab === 'login' ? 'Bienvenido de vuelta' : 'Crea tu cuenta'}
           </Text>
           <Text style={styles.subtitle}>
             {tab === 'login'
-              ? 'Iniciá sesión para acceder a tus autos\ny favoritos guardados.'
-              : 'Creá tu cuenta para empezar a\ncoleccionar Hot Wheels.'}
+              ? 'Inicia sesión para acceder a tus autos\ny favoritos guardados.'
+              : 'Crea tu cuenta para empezar a\ncoleccionar Hot Wheels.'}
           </Text>
         </View>
 
@@ -570,7 +570,7 @@ export default function LoginScreen() {
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>¡Casi listo!</Text>
             <Text style={styles.modalSubtitle}>
-              Ingresá tu número de teléfono para completar tu cuenta de Google.
+              Ingresa tu número de teléfono para completar tu cuenta de Google.
             </Text>
 
             {error ? (

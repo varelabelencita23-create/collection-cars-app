@@ -1,8 +1,12 @@
+import { useEffect } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { Query, focusManager } from '@tanstack/react-query';
+import { queryClient, persister } from '../src/lib/queryClient';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ErrorBoundary } from '../src/components/ui/ErrorBoundary';
 import { FavoritesContext } from '../src/context/FavoritesContext';
@@ -10,14 +14,31 @@ import { useFavorites } from '../src/hooks/useFavorites';
 
 SplashScreen.preventAutoHideAsync();
 
-const queryClient = new QueryClient();
+// Only persist public queries that are safe to show before re-authentication.
+// User-specific or sensitive queries are excluded.
+const persistOptions = {
+  persister,
+  dehydrateOptions: {
+    shouldDehydrateQuery: (query: Query) => {
+      const key = query.queryKey[0];
+      return key === 'products' || key === 'brands' || key === 'promotions';
+    },
+  },
+};
 
 export default function RootLayout() {
   const favHook = useFavorites();
 
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state: AppStateStatus) => {
+      focusManager.setFocused(state === 'active');
+    });
+    return () => sub.remove();
+  }, []);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
     <ErrorBoundary>
       <SafeAreaProvider>
         <FavoritesContext.Provider value={favHook}>
@@ -44,7 +65,7 @@ export default function RootLayout() {
         </FavoritesContext.Provider>
       </SafeAreaProvider>
     </ErrorBoundary>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
     </GestureHandlerRootView>
   );
 }

@@ -23,10 +23,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../../src/constants/colors';
 import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
-import { useAuthStore } from '../../src/store/authStore';
+import { useAuthStore, UserStoreInfo } from '../../src/store/authStore';
 import { productsService } from '../../src/services/products.service';
 import { usersService } from '../../src/services/users.service';
 import { sellerService } from '../../src/services/seller.service';
+import { StoreInfo } from '../../src/services/stores.service';
+import { StoreEditModal } from '../../src/components/store/StoreEditModal';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { formatDateES } from '../../src/utils/formatDate';
@@ -88,6 +90,7 @@ export default function AdminProfileScreen() {
   const [editAvatar, setEditAvatar] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [saving, setSaving] = useState(false);
   const [showPickerSheet, setShowPickerSheet] = useState(false);
+  const [storeEditVisible, setStoreEditVisible] = useState(false);
 
   const openEdit = () => {
     setEditName(user?.name ?? '');
@@ -95,6 +98,10 @@ export default function AdminProfileScreen() {
     setEditPhone(user?.phone ?? '');
     setEditAvatar(null);
     setEditVisible(true);
+  };
+
+  const handleStoreSaved = (storeInfo: StoreInfo) => {
+    updateUser({ storeInfo: storeInfo as UserStoreInfo });
   };
 
   const pickAvatar = () => setShowPickerSheet(true);
@@ -146,7 +153,7 @@ export default function AdminProfileScreen() {
       setEditVisible(false);
       Alert.alert('¡Perfil actualizado!', 'Los cambios se guardaron correctamente.');
     } catch {
-      Alert.alert('Error', 'No se pudo guardar. Intentá de nuevo.');
+      Alert.alert('Error', 'No se pudo guardar. Intenta de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -162,7 +169,7 @@ export default function AdminProfileScreen() {
   const handleLogout = () => {
     Alert.alert(
       'Cerrar sesión',
-      '¿Estás seguro de que querés cerrar sesión?',
+      '¿Estás seguro de que quieres cerrar sesión?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -185,6 +192,14 @@ export default function AdminProfileScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={ADMIN_BG} barStyle="light-content" />
+
+      {storeEditVisible ? (
+        <StoreEditModal
+          initialData={user?.storeInfo}
+          onClose={() => setStoreEditVisible(false)}
+          onSaved={handleStoreSaved}
+        />
+      ) : null}
 
       {/* Personal profile edit modal */}
       <Modal visible={editVisible} animationType="slide" transparent onRequestClose={() => setEditVisible(false)}>
@@ -285,7 +300,7 @@ export default function AdminProfileScreen() {
           {(user?.sellerStatus === 'paused' || user?.isActive === false) ? (
             <View style={styles.pausedBanner}>
               <Ionicons name="alert-circle-outline" size={18} color="#791F1F" />
-              <Text style={styles.pausedText}>Tu cuenta fue pausada. Contactá al administrador.</Text>
+              <Text style={styles.pausedText}>Tu cuenta fue pausada. Contacta al administrador.</Text>
             </View>
           ) : null}
 
@@ -332,7 +347,7 @@ export default function AdminProfileScreen() {
           <TouchableOpacity
             style={styles.tiendaCard}
             activeOpacity={0.8}
-            onPress={() => router.push('/(admin)/my-products' as any)}
+            onPress={() => setStoreEditVisible(true)}
           >
             <View style={styles.tiendaIconWrap}>
               <Ionicons name="storefront-outline" size={22} color={ADMIN_BG} />
@@ -340,15 +355,38 @@ export default function AdminProfileScreen() {
             <View style={styles.tiendaContent}>
               <Text style={styles.tiendaLabel}>Tienda</Text>
               <Text style={styles.tiendaName} numberOfLines={1}>
-                {user?.name ?? 'Mi tienda'}
+                {user?.storeInfo?.storeName ?? user?.name ?? 'Mi tienda'}
               </Text>
+              {user?.storeInfo?.whatsappNumber ? (
+                <Text style={styles.tiendaSub}>WA: {user.storeInfo.whatsappNumber}</Text>
+              ) : (
+                <Text style={styles.tiendaSub}>Toca para configurar tu tienda</Text>
+              )}
             </View>
-            <Ionicons name="chevron-forward" size={18} color={ADMIN_ACCENT} />
+            <Ionicons name="pencil-outline" size={18} color={ADMIN_ACCENT} />
           </TouchableOpacity>
+          {user?.storeInfo?.storeName ? (
+            <TouchableOpacity
+              style={styles.verTiendaBtn}
+              onPress={() => router.push(`/store/${user?.id}` as any)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="eye-outline" size={16} color={ADMIN_BG} />
+              <Text style={styles.verTiendaBtnText}>Ver tienda pública</Text>
+              <Ionicons name="chevron-forward" size={16} color={ADMIN_ACCENT} />
+            </TouchableOpacity>
+          ) : null}
 
           {/* Cuenta */}
           <Text style={styles.sectionTitle}>Cuenta</Text>
           <View style={styles.adminPanel}>
+            <AdminActionBtn
+              icon="cube-outline"
+              label="Mis productos"
+              subtitle="Ver y gestionar tus productos publicados"
+              onPress={() => router.push('/(admin)/my-products' as any)}
+            />
+            <View style={styles.panelDivider} />
             <AdminActionBtn
               icon="heart-outline"
               label="Favoritos"
@@ -363,7 +401,7 @@ export default function AdminProfileScreen() {
             <AdminActionBtn
               icon="document-text-outline"
               label="Solicitudes de vendedor"
-              subtitle="Revisá y gestioná solicitudes pendientes"
+              subtitle="Revisa y gestiona solicitudes pendientes"
               onPress={() => router.push('/(admin)/requests')}
               badge={pendingCount > 0 ? pendingCount : undefined}
             />
@@ -371,7 +409,7 @@ export default function AdminProfileScreen() {
             <AdminActionBtn
               icon="pricetag-outline"
               label="Administrar marcas"
-              subtitle="Agregá, editá y eliminá marcas"
+              subtitle="Agrega, edita y elimina marcas"
               onPress={() => router.push('/(admin)/brands')}
             />
             <View style={styles.panelDivider} />
@@ -394,6 +432,20 @@ export default function AdminProfileScreen() {
               label="Gestionar vendedores"
               subtitle="Pausar, reactivar o degradar vendedores"
               onPress={() => router.push('/(admin)/users' as any)}
+            />
+            <View style={styles.panelDivider} />
+            <AdminActionBtn
+              icon="flag-outline"
+              label="Reportes"
+              subtitle="Revisa reportes de usuarios, productos y tiendas"
+              onPress={() => router.push('/(admin)/reports' as any)}
+            />
+            <View style={styles.panelDivider} />
+            <AdminActionBtn
+              icon="chatbubble-ellipses-outline"
+              label="Sugerencias"
+              subtitle="Mensajes y sugerencias de los usuarios"
+              onPress={() => router.push('/(admin)/suggestions' as any)}
             />
           </View>
 
@@ -563,6 +615,19 @@ const styles = StyleSheet.create({
   tiendaContent: { flex: 1 },
   tiendaLabel: { fontSize: 11, color: Colors.textSecondary, fontWeight: '600' },
   tiendaName: { fontSize: 16, fontWeight: '800', color: Colors.textPrimary, marginTop: 2 },
+  tiendaSub: { fontSize: 11, color: Colors.textSecondary, marginTop: 2 },
+  verTiendaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  verTiendaBtnText: { flex: 1, fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
 
   adminPanel: {
     backgroundColor: Colors.surface,

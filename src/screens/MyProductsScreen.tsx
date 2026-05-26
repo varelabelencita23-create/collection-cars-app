@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   View,
   Text,
@@ -36,6 +37,17 @@ const CONDITION_LABELS: Record<Condition, string> = {
   usado: 'Usado',
 };
 
+const CATEGORIES = [
+  'Mainline',
+  'Premium',
+  'Treasure Hunt',
+  'Super Treasure Hunt',
+  'Rare',
+  'JDM',
+  'Muscle Cars',
+] as const;
+type Category = typeof CATEGORIES[number];
+
 async function pickImageFromSource(source: 'library' | 'camera'): Promise<ImagePicker.ImagePickerAsset | null> {
   if (source === 'library') {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -52,6 +64,7 @@ async function pickImageFromSource(source: 'library' | 'camera'): Promise<ImageP
 
 interface Props {
   addRoute: string;
+  backRoute?: string;
 }
 
 // ─── Edit modal ───────────────────────────────────────────────────────────────
@@ -76,6 +89,9 @@ function EditProductModal({
   const [stockStr, setStockStr] = useState<string>(String(raw.stock ?? 1));
   const [description, setDescription] = useState<string>(raw.description ?? product.description ?? '');
   const [condition, setCondition] = useState<Condition>(product.condition ?? 'nuevo');
+  const [category, setCategory] = useState<Category | null>(
+    (CATEGORIES as readonly string[]).includes(raw.category ?? '') ? raw.category as Category : null
+  );
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(
     brands.find(b => b._id === (typeof raw.brand === 'object' ? raw.brand?._id : raw.brand)) ?? null
   );
@@ -103,16 +119,14 @@ function EditProductModal({
     if (asset) setNewPhotos(prev => [...prev, asset]);
   };
 
-  const currentBrandLabel = selectedBrand?.name
-    ?? raw.brand?.name
-    ?? (typeof raw.brand === 'string' ? raw.brand : '')
-    ?? 'Seleccioná una marca';
+  const currentBrandLabel = selectedBrand
+    ? (selectedBrand.isSystemBrand ? 'Otra marca / No está en la lista' : selectedBrand.name)
+    : raw.brand?.name ?? (typeof raw.brand === 'string' ? raw.brand : 'Selecciona una marca');
 
   const handleSubmit = async () => {
-    if (!title.trim()) { setError('El nombre es obligatorio.'); return; }
     if (!model.trim()) { setError('El modelo es obligatorio.'); return; }
     const numPrice = parseFloat(priceStr);
-    if (isNaN(numPrice) || numPrice <= 0) { setError('Ingresá un precio válido.'); return; }
+    if (isNaN(numPrice) || numPrice <= 0) { setError('Ingresa un precio válido.'); return; }
     setError(null);
     setSaving(true);
     try {
@@ -122,10 +136,14 @@ function EditProductModal({
       fd.append('price', String(numPrice));
       fd.append('stock', String(Math.max(0, parseInt(stockStr, 10) || 0)));
       fd.append('condition', condition);
+      if (category) fd.append('category', category);
       if (description.trim()) fd.append('description', description.trim());
       if (selectedBrand) fd.append('brand', selectedBrand._id);
 
-      // New photos replace all existing images on the backend
+      // Tell the backend which existing Cloudinary URLs to keep
+      keptImages.forEach(url => fd.append('keptImages', url));
+
+      // Append new photos as multipart files — these are uploaded and appended after kept images
       newPhotos.forEach((photo, i) => {
         fd.append('images', {
           uri: photo.uri,
@@ -182,24 +200,24 @@ function EditProductModal({
             ) : null}
 
             <View style={em.fieldGroup}>
-              <Text style={em.label}>Nombre (título) *</Text>
+              <Text style={em.label}>Modelo *</Text>
               <TextInput
                 style={em.input}
-                value={title}
-                onChangeText={setTitle}
-                placeholder="ej. Hot Wheels Ferrari 2024"
+                value={model}
+                onChangeText={setModel}
+                placeholder="ej. Ferrari F40, Civic Type R..."
                 placeholderTextColor={Colors.textLight}
                 editable={!saving}
               />
             </View>
 
             <View style={em.fieldGroup}>
-              <Text style={em.label}>Modelo *</Text>
+              <Text style={em.label}>Título personalizado (opcional)</Text>
               <TextInput
                 style={em.input}
-                value={model}
-                onChangeText={setModel}
-                placeholder="ej. Ferrari F40"
+                value={title}
+                onChangeText={setTitle}
+                placeholder="ej. Edición especial, variante custom..."
                 placeholderTextColor={Colors.textLight}
                 editable={!saving}
               />
@@ -267,6 +285,26 @@ function EditProductModal({
               </View>
             </View>
 
+            {/* Category */}
+            <View style={em.fieldGroup}>
+              <Text style={em.label}>Categoría <Text style={em.labelOptional}>(opcional)</Text></Text>
+              <View style={em.categoryGrid}>
+                {CATEGORIES.map(cat => (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[em.categoryChip, category === cat && em.categoryChipActive]}
+                    onPress={() => setCategory(prev => prev === cat ? null : cat)}
+                    disabled={saving}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[em.categoryChipText, category === cat && em.categoryChipTextActive]}>
+                      {cat}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
             {/* Photos */}
             <View style={em.fieldGroup}>
               <View style={em.photosHeader}>
@@ -308,7 +346,7 @@ function EditProductModal({
                 )}
               </View>
               {newPhotos.length > 0 && (
-                <Text style={em.photoNote}>Las fotos nuevas reemplazarán las actuales al guardar</Text>
+                <Text style={em.photoNote}>Las fotos marcadas como "Nueva" se añadirán al guardar</Text>
               )}
             </View>
 
@@ -350,7 +388,7 @@ function EditProductModal({
           <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setPickerVisible(false)} />
           <View style={[em.sheet, { paddingBottom: insets.bottom + 8 }]}>
             <View style={em.sheetHeader}>
-              <Text style={em.sheetTitle}>Seleccioná una marca</Text>
+              <Text style={em.sheetTitle}>Selecciona una marca</Text>
               <TouchableOpacity
                 onPress={() => setPickerVisible(false)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -364,7 +402,7 @@ function EditProductModal({
               </View>
             ) : (
               <FlatList
-                data={brands}
+                data={brands.filter(b => !b.isSystemBrand)}
                 keyExtractor={b => b._id}
                 style={{ maxHeight: 350 }}
                 showsVerticalScrollIndicator={false}
@@ -382,6 +420,25 @@ function EditProductModal({
                   </TouchableOpacity>
                 )}
                 ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: Colors.divider }} />}
+                ListFooterComponent={() => {
+                  const othersBrand = brands.find(b => b.isSystemBrand);
+                  if (!othersBrand) return null;
+                  const isSelected = selectedBrand?.isSystemBrand === true;
+                  return (
+                    <>
+                      <View style={{ height: 1, backgroundColor: Colors.divider }} />
+                      <TouchableOpacity
+                        style={[em.brandRow, isSelected && em.brandRowActive]}
+                        onPress={() => { setSelectedBrand(othersBrand); setPickerVisible(false); }}
+                      >
+                        <Text style={[em.brandName, em.brandNameOther, isSelected && em.brandNameActive]}>
+                          Otra marca / No está en la lista
+                        </Text>
+                        {isSelected && <Ionicons name="checkmark" size={18} color={Colors.accent} />}
+                      </TouchableOpacity>
+                    </>
+                  );
+                }}
               />
             )}
           </View>
@@ -478,8 +535,25 @@ const em = StyleSheet.create({
   brandRowActive: { backgroundColor: '#FFFBEB' },
   brandName: { fontSize: 14, color: Colors.textPrimary },
   brandNameActive: { fontWeight: '700', color: Colors.primaryDark },
+  brandNameOther: { fontStyle: 'italic', color: Colors.textSecondary },
   noBrands: { padding: 32, alignItems: 'center' },
   noBrandsText: { fontSize: 14, color: Colors.textSecondary },
+
+  labelOptional: { fontSize: 12, fontWeight: '400', color: Colors.textSecondary },
+
+  // Category chips
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  categoryChip: {
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+  categoryChipActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
+  categoryChipText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  categoryChipTextActive: { color: Colors.primaryDark, fontWeight: '700' },
 
   // Condition chips
   conditionRow: { flexDirection: 'row', gap: 8 },
@@ -535,7 +609,8 @@ function ProductItem({
 }) {
   const raw = item as any;
   const displayName = item.title ?? 'Sin nombre';
-  const brandName = typeof item.brand === 'object' ? item.brand?.name : (item.brand as string) ?? '';
+  const rawBrandName = typeof item.brand === 'object' ? item.brand?.name : (item.brand as string) ?? '';
+  const brandName = rawBrandName === 'Otros' ? '' : rawBrandName;
   const stock = raw.stock ?? item.stock ?? 0;
 
   return (
@@ -580,8 +655,9 @@ function ProductItem({
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
-export default function MyProductsScreen({ addRoute }: Props) {
+export default function MyProductsScreen({ addRoute, backRoute }: Props) {
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const { user } = useAuthStore();
   const homeRoute = user?.role === 'admin' ? '/(admin)/home' : '/(seller)/home';
   const [products, setProducts] = useState<Product[]>([]);
@@ -627,6 +703,7 @@ export default function MyProductsScreen({ addRoute }: Props) {
           onPress: async () => {
             try {
               await productsService.deleteById(item._id);
+              queryClient.invalidateQueries({ queryKey: ['products'] });
               setProducts(prev => prev.filter(p => p._id !== item._id));
               setTotal(prev => Math.max(0, prev - 1));
             } catch {
@@ -639,6 +716,7 @@ export default function MyProductsScreen({ addRoute }: Props) {
   };
 
   const handleSaved = (updated: Product) => {
+    queryClient.invalidateQueries({ queryKey: ['products'] });
     setProducts(prev =>
       prev.map(p => p._id === updated._id ? { ...p, ...updated } : p)
     );
@@ -658,13 +736,25 @@ export default function MyProductsScreen({ addRoute }: Props) {
       ) : null}
 
       <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.homeBtn}
-          onPress={() => router.navigate(homeRoute as any)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Ionicons name="home-outline" size={22} color={Colors.white} />
-        </TouchableOpacity>
+        {backRoute ? (
+          <TouchableOpacity
+            style={styles.backChip}
+            onPress={() => router.navigate(backRoute as any)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="chevron-back" size={16} color={Colors.white} />
+            <Text style={styles.backChipText}>Perfil</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={styles.homeBtn}
+            onPress={() => router.navigate(homeRoute as any)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="home-outline" size={22} color={Colors.white} />
+          </TouchableOpacity>
+        )}
         <Text style={styles.headerTitle}>Mis Productos</Text>
         <TouchableOpacity
           style={styles.addBtn}
@@ -723,7 +813,7 @@ export default function MyProductsScreen({ addRoute }: Props) {
               <Ionicons name="cube-outline" size={64} color={Colors.border} />
               <Text style={styles.emptyTitle}>Sin productos publicados</Text>
               <Text style={styles.emptySubtitle}>
-                Publicá tu primer coleccionable y comenzá a vender.
+                Publica tu primer coleccionable y comienza a vender.
               </Text>
               <TouchableOpacity
                 style={styles.emptyBtn}
@@ -751,6 +841,23 @@ const styles = StyleSheet.create({
   homeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   addBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  backChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  backChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.white,
+    letterSpacing: 0.1,
+  },
 
   list: { paddingHorizontal: 16, paddingTop: 12 },
   separator: { height: 1, backgroundColor: Colors.divider, marginHorizontal: 0 },

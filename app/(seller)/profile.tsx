@@ -26,6 +26,7 @@ import { useAuthStore, UserStoreInfo, User } from '../../src/store/authStore';
 import { storesService, StoreInfo } from '../../src/services/stores.service';
 import { productsService } from '../../src/services/products.service';
 import { usersService } from '../../src/services/users.service';
+import { suggestionsService } from '../../src/services/suggestions.service';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { formatDateES } from '../../src/utils/formatDate';
@@ -82,7 +83,7 @@ function StoreEditModal({
     if (whatsapp.trim()) {
       const digits = whatsapp.replace(/\D/g, '');
       if (digits.length < 7 || digits.length > 15) {
-        setError('Ingresá un número de WhatsApp válido (ej. +593 99 999 9999).');
+        setError('Ingresa un número de WhatsApp válido (ej. +593 99 999 9999).');
         return;
       }
     }
@@ -101,7 +102,7 @@ function StoreEditModal({
       onSaved(updated);
       onClose();
     } catch {
-      setError('No se pudo guardar. Intentá de nuevo.');
+      setError('No se pudo guardar. Intenta de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -155,6 +156,7 @@ function StoreEditModal({
                 <Text style={sm.bannerBadgeText}>{bannerUri ? 'Cambiar' : 'Agregar'}</Text>
               </View>
             </TouchableOpacity>
+            <Text style={sm.bannerHint}>Recomendado: 1200 × 400 px (3:1) · JPG/PNG · Máx 5 MB</Text>
 
             <View style={sm.fieldGroup}>
               <Text style={sm.label}>Nombre de la tienda *</Text>
@@ -212,7 +214,7 @@ function StoreEditModal({
                 style={[sm.input, sm.textArea, focused === 'desc' && sm.inputFocused]}
                 value={description}
                 onChangeText={setDescription}
-                placeholder="Contá sobre tu tienda y lo que vendés..."
+                placeholder="Cuéntanos sobre tu tienda y lo que vendes..."
                 placeholderTextColor={Colors.textLight}
                 multiline
                 numberOfLines={4}
@@ -271,6 +273,7 @@ const sm = StyleSheet.create({
   },
   bannerEmpty: { alignItems: 'center', gap: 6 },
   bannerEmptyText: { fontSize: 13, color: Colors.textLight },
+  bannerHint: { fontSize: 11, color: Colors.textSecondary, textAlign: 'center', marginTop: 4 },
   bannerBadge: {
     position: 'absolute', bottom: 8, right: 8,
     flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -357,7 +360,7 @@ function ProfileEditModal({
     if (!name.trim()) { setStatus({ type: 'error', msg: 'El nombre no puede estar vacío.' }); return; }
     const waDigits = whatsapp.replace(/\D/g, '');
     if (!waDigits || waDigits.length < 7 || waDigits.length > 15) {
-      setStatus({ type: 'error', msg: 'Ingresá un número de WhatsApp válido (ej. +593 99 999 9999).' });
+      setStatus({ type: 'error', msg: 'Ingresa un número de WhatsApp válido (ej. +593 99 999 9999).' });
       return;
     }
 
@@ -375,7 +378,7 @@ function ProfileEditModal({
       onSaved(updated);
       setStatus({ type: 'success', msg: '¡Perfil actualizado correctamente!' });
     } catch {
-      setStatus({ type: 'error', msg: 'No se pudo guardar. Intentá de nuevo.' });
+      setStatus({ type: 'error', msg: 'No se pudo guardar. Intenta de nuevo.' });
     } finally {
       setSaving(false);
     }
@@ -639,6 +642,24 @@ export default function SellerProfileScreen() {
   const { count: favCount } = useContext(FavoritesContext);
   const [storeEditVisible, setStoreEditVisible] = useState(false);
   const [editVisible, setEditVisible] = useState(false);
+  const [suggestionVisible, setSuggestionVisible] = useState(false);
+  const [suggestionText, setSuggestionText] = useState('');
+  const [sendingSuggestion, setSendingSuggestion] = useState(false);
+
+  const handleSendSuggestion = async () => {
+    if (!suggestionText.trim()) return;
+    setSendingSuggestion(true);
+    try {
+      await suggestionsService.create(suggestionText.trim());
+      setSuggestionVisible(false);
+      setSuggestionText('');
+      Alert.alert('¡Gracias!', 'Tu sugerencia fue enviada correctamente.');
+    } catch {
+      Alert.alert('Error', 'No se pudo enviar la sugerencia. Intenta de nuevo.');
+    } finally {
+      setSendingSuggestion(false);
+    }
+  };
 
   const handleProfileSaved = (updated: User) => {
     updateUser({
@@ -658,7 +679,7 @@ export default function SellerProfileScreen() {
   const handleLogout = () => {
     Alert.alert(
       'Cerrar sesión',
-      '¿Estás seguro de que querés cerrar sesión?',
+      '¿Estás seguro de que quieres cerrar sesión?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -707,6 +728,37 @@ export default function SellerProfileScreen() {
         />
       ) : null}
 
+      <Modal visible={suggestionVisible} animationType="slide" transparent onRequestClose={() => setSuggestionVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.sheetCard}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Enviar sugerencia</Text>
+            <TextInput
+              style={[styles.input, { height: 110, textAlignVertical: 'top', paddingTop: 12 }]}
+              value={suggestionText}
+              onChangeText={setSuggestionText}
+              placeholder="Contanos qué mejorarías o qué te gustaría ver en la app..."
+              placeholderTextColor={Colors.textLight}
+              multiline
+              maxLength={1000}
+              editable={!sendingSuggestion}
+            />
+            <View style={{ flexDirection: 'row', gap: 12, marginTop: 8 }}>
+              <TouchableOpacity style={[styles.cancelBtn]} onPress={() => { setSuggestionVisible(false); setSuggestionText(''); }} disabled={sendingSuggestion}>
+                <Text style={styles.cancelBtnText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.saveBtn, sendingSuggestion && { opacity: 0.6 }]} onPress={handleSendSuggestion} disabled={sendingSuggestion}>
+                {sendingSuggestion ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.saveBtnText}>Enviar</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.homeBtn}
@@ -728,7 +780,7 @@ export default function SellerProfileScreen() {
         {(user?.sellerStatus === 'paused' || user?.isActive === false) ? (
           <View style={styles.pausedBanner}>
             <Ionicons name="alert-circle-outline" size={18} color="#791F1F" />
-            <Text style={styles.pausedText}>Tu cuenta fue pausada. Contactá al administrador.</Text>
+            <Text style={styles.pausedText}>Tu cuenta fue pausada. Contacta al administrador.</Text>
           </View>
         ) : null}
 
@@ -820,6 +872,15 @@ export default function SellerProfileScreen() {
             icon="heart-outline"
             label="Favoritos"
             onPress={() => router.push('/(seller)/favorites')}
+          />
+        </View>
+
+        {/* Sugerencias */}
+        <View style={styles.card}>
+          <ProfileRow
+            icon="chatbubble-ellipses-outline"
+            label="Enviar sugerencia"
+            onPress={() => setSuggestionVisible(true)}
           />
         </View>
 
@@ -970,4 +1031,28 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 14, fontWeight: '600', color: Colors.textPrimary },
   rowValue: { fontSize: 12, color: Colors.textSecondary, marginTop: 1 },
   rowDivider: { height: 1, backgroundColor: Colors.divider, marginLeft: 60 },
+
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  sheetCard: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    padding: 24, paddingBottom: 36, gap: 14,
+  },
+  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.border, alignSelf: 'center', marginBottom: 6 },
+  sheetTitle: { fontSize: 18, fontWeight: '800', color: Colors.textPrimary, textAlign: 'center' },
+  input: {
+    height: 50, backgroundColor: Colors.background, borderRadius: 12,
+    borderWidth: 1.5, borderColor: Colors.border, paddingHorizontal: 14,
+    fontSize: 15, color: Colors.textPrimary,
+  },
+  cancelBtn: {
+    flex: 1, height: 48, borderRadius: 12, borderWidth: 1.5,
+    borderColor: Colors.border, alignItems: 'center', justifyContent: 'center',
+  },
+  cancelBtnText: { fontSize: 15, fontWeight: '600', color: Colors.textSecondary },
+  saveBtn: {
+    flex: 1, height: 48, borderRadius: 12,
+    backgroundColor: Colors.accent, alignItems: 'center', justifyContent: 'center',
+  },
+  saveBtnText: { fontSize: 15, fontWeight: '700', color: Colors.primaryDark },
 });

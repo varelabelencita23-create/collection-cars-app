@@ -44,7 +44,8 @@ export default function ResetPasswordScreen() {
   const [pwdErrors, setPwdErrors] = useState<Record<string, string>>({});
 
   const [serverError, setServerError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);    // step 2 — reset password
+  const [isVerifying, setIsVerifying] = useState(false); // step 1 — verify code
   const [success, setSuccess] = useState(false);
 
   const animPress = () =>
@@ -68,14 +69,25 @@ export default function ResetPasswordScreen() {
       : {}),
   });
 
-  const handleVerifyCode = () => {
+  const handleVerifyCode = async () => {
     if (code.trim().length !== 6) {
-      setCodeError('El código debe tener exactamente 6 dígitos');
+      setCodeError('El código debe tener exactamente 6 dígitos.');
       return;
     }
     setCodeError('');
     setServerError('');
-    setStep('password');
+    setIsVerifying(true);
+    try {
+      await authService.verifyResetCode(email ?? '', code.trim());
+      setStep('password');
+    } catch (err: unknown) {
+      const msg =
+        (err as any)?.response?.data?.message ??
+        (err instanceof Error ? err.message : 'Código inválido o expirado.');
+      setServerError(typeof msg === 'string' ? msg : 'Código inválido o expirado.');
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
   const handleReset = async () => {
@@ -102,7 +114,7 @@ export default function ResetPasswordScreen() {
         msgStr.toLowerCase().includes('inválido') ||
         msgStr.toLowerCase().includes('code');
       if (isCodeError) {
-        setServerError('El código es inválido o ya expiró. Volvé al paso anterior.');
+        setServerError('El código es inválido o ya expiró. Vuelve al paso anterior.');
       } else {
         setServerError(msgStr);
       }
@@ -126,7 +138,7 @@ export default function ResetPasswordScreen() {
           </View>
           <Text style={styles.successTitle}>¡Contraseña actualizada!</Text>
           <Text style={styles.successText}>
-            Tu contraseña fue cambiada con éxito. Ya podés iniciar sesión con tu nueva contraseña.
+            Tu contraseña fue cambiada con éxito. Ya puedes iniciar sesión con tu nueva contraseña.
           </Text>
           <Pressable
             style={styles.ctaBtn}
@@ -183,20 +195,26 @@ export default function ResetPasswordScreen() {
                 <View style={styles.iconCircle}>
                   <Ionicons name="keypad-outline" size={36} color={Colors.primaryDark} />
                 </View>
-                <Text style={styles.title}>Ingresá el código</Text>
+                <Text style={styles.title}>Ingresa el código</Text>
                 {email ? (
                   <Text style={styles.subtitle}>
-                    Revisá el código de 6 dígitos enviado a{' '}
+                    Revisa el código de 6 dígitos enviado a{' '}
                     <Text style={styles.emailHighlight}>{email}</Text>
                   </Text>
                 ) : (
                   <Text style={styles.subtitle}>
-                    Ingresá el código de 6 dígitos que recibiste por correo.
+                    Ingresa el código de 6 dígitos que recibiste por correo.
                   </Text>
                 )}
               </View>
 
               <View style={styles.form}>
+                {serverError ? (
+                  <View style={styles.serverError}>
+                    <Ionicons name="alert-circle-outline" size={15} color={Colors.error} />
+                    <Text style={styles.serverErrorText}>{serverError}</Text>
+                  </View>
+                ) : null}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Código de verificación</Text>
                   <View style={[styles.inputRow, styles.codeInputRow, codeBorder]}>
@@ -228,14 +246,21 @@ export default function ResetPasswordScreen() {
 
                 <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
                   <Pressable
-                    style={styles.ctaBtn}
+                    style={[styles.ctaBtn, isVerifying && { opacity: 0.75 }]}
                     onPress={handleVerifyCode}
+                    disabled={isVerifying}
                     onPressIn={animPress}
                     onPressOut={animRelease}
                     android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
                   >
-                    <Ionicons name="arrow-forward-circle-outline" size={19} color={Colors.primaryDark} />
-                    <Text style={styles.ctaText}>VERIFICAR CÓDIGO</Text>
+                    {isVerifying ? (
+                      <ActivityIndicator color={Colors.primaryDark} />
+                    ) : (
+                      <>
+                        <Ionicons name="arrow-forward-circle-outline" size={19} color={Colors.primaryDark} />
+                        <Text style={styles.ctaText}>VERIFICAR CÓDIGO</Text>
+                      </>
+                    )}
                   </Pressable>
                 </Animated.View>
 
@@ -258,7 +283,7 @@ export default function ResetPasswordScreen() {
                 </View>
                 <Text style={styles.title}>Nueva contraseña</Text>
                 <Text style={styles.subtitle}>
-                  Código verificado. Ingresá y confirmá tu nueva contraseña.
+                  Código verificado. Ingresa y confirma tu nueva contraseña.
                 </Text>
               </View>
 

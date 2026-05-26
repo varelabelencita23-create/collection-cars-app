@@ -30,7 +30,7 @@ import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 const ACCENT = Colors.accent;
 const DARK = Colors.tabBarBg;
 const BORDER = Colors.border;
-const MAX_OFFER_ADS = 4;
+const MAX_OFFER_ADS = 10;
 const MAX_STORE_ADS = 10;
 
 const { width } = Dimensions.get('window');
@@ -369,7 +369,7 @@ function CreateModal({
 
   const handleSubmit = async () => {
     if (!imageAsset) { setError('La imagen es obligatoria.'); return; }
-    if (type === 'new_store' && !linkedStore) { setError('Seleccioná una tienda.'); return; }
+    if (type === 'new_store' && !linkedStore) { setError('Selecciona una tienda.'); return; }
     setError(null);
     setSaving(true);
 
@@ -468,7 +468,7 @@ function CreateModal({
                     <Ionicons name="images-outline" size={38} color={DARK} />
                     <Text style={cm.imgPickerTitle}>Subir imagen</Text>
                     <Text style={cm.imgPickerSub}>
-                      {type === 'offer' ? 'Proporción 16:5 recomendada' : 'Proporción 2:3 recomendada'}
+                      {type === 'offer' ? 'Proporción 16:9 recomendada' : 'Proporción 2:3 recomendada'}
                     </Text>
                   </>
                 )}
@@ -657,12 +657,22 @@ function PromoCard({
   activeCount,
   onToggle,
   onDelete,
+  onMoveUp,
+  onMoveDown,
+  isFirst,
+  isLast,
+  reorderMode,
   acting,
 }: {
   item: Promotion;
   activeCount: number;
   onToggle: (item: Promotion) => void;
   onDelete: (item: Promotion) => void;
+  onMoveUp: (item: Promotion) => void;
+  onMoveDown: (item: Promotion) => void;
+  isFirst: boolean;
+  isLast: boolean;
+  reorderMode: boolean;
   acting: boolean;
 }) {
   const storeName = item.linkedStoreId?.storeInfo?.storeName;
@@ -683,35 +693,65 @@ function PromoCard({
             </View>
           ) : null}
 
-          <View style={[cd.badge, item.isActive && cd.badgeActive]}>
-            <View style={[cd.dot, item.isActive && cd.dotActive]} />
-            <Text style={[cd.badgeText, item.isActive && cd.badgeTextActive]}>
-              {item.isActive ? 'Activa' : 'Inactiva'}
-            </Text>
-          </View>
+          {item.isDefault ? (
+            <View style={[cd.badge, cd.badgeDefault]}>
+              <Ionicons name="star" size={9} color="#B8860B" />
+              <Text style={[cd.badgeText, cd.badgeTextDefault]}>Default</Text>
+            </View>
+          ) : (
+            <View style={[cd.badge, item.isActive && cd.badgeActive]}>
+              <View style={[cd.dot, item.isActive && cd.dotActive]} />
+              <Text style={[cd.badgeText, item.isActive && cd.badgeTextActive]}>
+                {item.isActive ? 'Activa' : 'Inactiva'}
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={cd.actions}>
-          <TouchableOpacity
-            style={[cd.btn, acting && { opacity: 0.5 }]}
-            onPress={() => onToggle(item)}
-            disabled={acting}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <Ionicons
-              name={item.isActive ? 'eye-off-outline' : 'eye-outline'}
-              size={18}
-              color={item.isActive ? '#546E7A' : ACCENT}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[cd.btnRed, acting && { opacity: 0.5 }]}
-            onPress={() => onDelete(item)}
-            disabled={acting}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <Ionicons name="trash-outline" size={17} color="#E53935" />
-          </TouchableOpacity>
+          {reorderMode ? (
+            <>
+              <TouchableOpacity
+                style={[cd.btn, isFirst && { opacity: 0.3 }]}
+                onPress={() => onMoveUp(item)}
+                disabled={isFirst || acting}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Ionicons name="arrow-up" size={18} color={DARK} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[cd.btn, isLast && { opacity: 0.3 }]}
+                onPress={() => onMoveDown(item)}
+                disabled={isLast || acting}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Ionicons name="arrow-down" size={18} color={DARK} />
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <TouchableOpacity
+                style={[cd.btn, acting && { opacity: 0.5 }]}
+                onPress={() => onToggle(item)}
+                disabled={acting}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Ionicons
+                  name={item.isActive ? 'eye-off-outline' : 'eye-outline'}
+                  size={18}
+                  color={item.isActive ? '#546E7A' : ACCENT}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[cd.btnRed, acting && { opacity: 0.5 }]}
+                onPress={() => onDelete(item)}
+                disabled={acting}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Ionicons name="trash-outline" size={17} color="#E53935" />
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </View>
     </View>
@@ -760,6 +800,8 @@ const cd = StyleSheet.create({
   dotActive: { backgroundColor: '#27AE60' },
   badgeText: { fontSize: 11, fontWeight: '600', color: '#546E7A' },
   badgeTextActive: { color: '#085041' },
+  badgeDefault: { backgroundColor: '#FFF9E6', borderColor: '#B8860B' },
+  badgeTextDefault: { color: '#B8860B' },
   actions: { flexDirection: 'row', gap: 8 },
   btn: {
     width: 36, height: 36, borderRadius: 10,
@@ -789,6 +831,8 @@ export default function AdminOffersScreen() {
   const [actingId, setActingId] = useState<string | null>(null);
   const [viewerVisible, setViewerVisible] = useState(false);
   const [viewerInitialIndex, setViewerInitialIndex] = useState(0);
+  const [reorderMode, setReorderMode] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
@@ -806,17 +850,55 @@ export default function AdminOffersScreen() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const filtered = promotions.filter(p => p.type === tab);
-  const offerActiveCount = promotions.filter(p => p.type === 'offer' && p.isActive).length;
+  const offerActiveCount = promotions.filter(p => p.type === 'offer' && p.isActive && !p.isDefault).length;
   const storeCount = promotions.filter(p => p.type === 'new_store').length;
   const activeLimit = tab === 'new_store' ? MAX_STORE_ADS : MAX_OFFER_ADS;
   const currentCount = tab === 'new_store' ? storeCount : offerActiveCount;
   const canAdd = currentCount < activeLimit;
 
+  const handleMoveUp = (item: Promotion) => {
+    const list = filtered;
+    const idx = list.findIndex(p => p._id === item._id);
+    if (idx <= 0) return;
+    const newList = [...list];
+    [newList[idx - 1], newList[idx]] = [newList[idx], newList[idx - 1]];
+    setPromotions(prev => {
+      const others = prev.filter(p => p.type !== tab);
+      return [...others, ...newList];
+    });
+  };
+
+  const handleMoveDown = (item: Promotion) => {
+    const list = filtered;
+    const idx = list.findIndex(p => p._id === item._id);
+    if (idx < 0 || idx >= list.length - 1) return;
+    const newList = [...list];
+    [newList[idx], newList[idx + 1]] = [newList[idx + 1], newList[idx]];
+    setPromotions(prev => {
+      const others = prev.filter(p => p.type !== tab);
+      return [...others, ...newList];
+    });
+  };
+
+  const handleSaveOrder = async () => {
+    setSavingOrder(true);
+    try {
+      await Promise.all(filtered.map((p, idx) => offersService.reorder(p._id, idx)));
+      queryClient.invalidateQueries({ queryKey: ['promotions'] });
+      setReorderMode(false);
+      Alert.alert('Orden guardado', 'El orden de los banners se guardó correctamente.');
+    } catch {
+      Alert.alert('Error', 'No se pudo guardar el orden.');
+    } finally {
+      setSavingOrder(false);
+    }
+  };
+
   const handleToggle = (item: Promotion) => {
     if (!item.isActive && currentCount >= activeLimit) {
       Alert.alert(
         'Límite alcanzado',
-        `Solo podés tener ${activeLimit} publicidades activas en esta sección. Desactivá una primero.`,
+        `Solo puedes tener ${activeLimit} publicidades activas en esta sección. Desactiva una primero.`,
       );
       return;
     }
@@ -832,6 +914,7 @@ export default function AdminOffersScreen() {
             try {
               const updated = await offersService.toggle(item._id, !item.isActive);
               setPromotions(prev => prev.map(p => p._id === item._id ? updated : p));
+              queryClient.invalidateQueries({ queryKey: ['promotions'] });
             } catch {
               Alert.alert('Error', 'No se pudo actualizar la publicidad.');
             } finally {
@@ -857,6 +940,7 @@ export default function AdminOffersScreen() {
             try {
               await offersService.remove(item._id);
               setPromotions(prev => prev.filter(p => p._id !== item._id));
+              queryClient.invalidateQueries({ queryKey: ['promotions'] });
             } catch {
               Alert.alert('Error', 'No se pudo eliminar la publicidad.');
             } finally {
@@ -880,8 +964,9 @@ export default function AdminOffersScreen() {
           onPress: async () => {
             setActingId(item._id);
             try {
-              await offersService.removeStoreAd(item._id);
+              await offersService.remove(item._id);
               setPromotions(prev => prev.filter(p => p._id !== item._id));
+              queryClient.invalidateQueries({ queryKey: ['promotions'] });
             } catch {
               Alert.alert('Error', 'No se pudo eliminar la publicidad.');
             } finally {
@@ -927,14 +1012,25 @@ export default function AdminOffersScreen() {
           <Ionicons name="arrow-back" size={24} color="#fff" />
         </TouchableOpacity>
         <Text style={s.headerTitle}>Gestionar publicidades</Text>
-        <TouchableOpacity
-          style={[s.addBtn, !canAdd && { opacity: 0.35 }]}
-          onPress={() => { if (canAdd) setFormVisible(true); }}
-          disabled={!canAdd}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Ionicons name="add" size={28} color={canAdd ? ACCENT : '#90A4AE'} />
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {tab === 'offer' ? (
+            <TouchableOpacity
+              style={s.addBtn}
+              onPress={() => { setReorderMode(r => !r); }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name={reorderMode ? 'checkmark-done-outline' : 'swap-vertical-outline'} size={22} color={reorderMode ? ACCENT : '#fff'} />
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            style={[s.addBtn, !canAdd && { opacity: 0.35 }]}
+            onPress={() => { if (canAdd) setFormVisible(true); }}
+            disabled={!canAdd}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="add" size={28} color={canAdd ? ACCENT : '#90A4AE'} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Tabs */}
@@ -966,6 +1062,24 @@ export default function AdminOffersScreen() {
           </View>
         ) : null}
       </View>
+
+      {reorderMode && tab === 'offer' ? (
+        <TouchableOpacity
+          style={[s.saveOrderBtn, savingOrder && { opacity: 0.6 }]}
+          onPress={handleSaveOrder}
+          disabled={savingOrder}
+          activeOpacity={0.8}
+        >
+          {savingOrder ? (
+            <ActivityIndicator size="small" color={DARK} />
+          ) : (
+            <>
+              <Ionicons name="save-outline" size={16} color={DARK} />
+              <Text style={s.saveOrderText}>Guardar orden</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      ) : null}
 
       {loading ? (
         <LoadingSpinner fullscreen />
@@ -1003,6 +1117,11 @@ export default function AdminOffersScreen() {
                 activeCount={currentCount}
                 onToggle={handleToggle}
                 onDelete={handleDelete}
+                onMoveUp={handleMoveUp}
+                onMoveDown={handleMoveDown}
+                isFirst={index === 0}
+                isLast={index === filtered.length - 1}
+                reorderMode={reorderMode}
                 acting={actingId === item._id}
               />
             )
@@ -1092,6 +1211,19 @@ const s = StyleSheet.create({
     borderColor: '#791F1F',
   },
   limitChipText: { fontSize: 11, fontWeight: '700', color: '#791F1F' },
+
+  saveOrderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: ACCENT,
+    paddingVertical: 10,
+    marginHorizontal: 16,
+    marginTop: 10,
+    borderRadius: 12,
+  },
+  saveOrderText: { fontSize: 14, fontWeight: '700', color: DARK },
 
   list: { padding: 16, gap: 14 },
   storeList: { paddingTop: 16 },

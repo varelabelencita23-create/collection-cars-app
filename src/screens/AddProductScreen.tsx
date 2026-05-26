@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   View,
@@ -18,7 +18,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -34,6 +34,18 @@ const CONDITION_LABELS: Record<string, string> = {
   sin_uso: 'Sin uso',
   usado: 'Usado',
 };
+
+const CATEGORIES = [
+  'Mainline',
+  'Premium',
+  'Treasure Hunt',
+  'Super Treasure Hunt',
+  'Rare',
+  'JDM',
+  'Muscle Cars',
+] as const;
+type Category = typeof CATEGORIES[number];
+
 const MAX_PHOTOS = 3;
 
 // ─── Image picker helpers ─────────────────────────────────────────────────────
@@ -71,7 +83,6 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
   const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
-  const homeRoute = user?.role === 'admin' ? '/(admin)/home' : '/(seller)/home';
   const submitScale = useRef(new Animated.Value(1)).current;
   const [focused, setFocused] = useState<string | null>(null);
 
@@ -87,18 +98,22 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
 
+  const [category, setCategory] = useState<Category | null>(null);
+
   const [photos, setPhotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPickerSheet, setShowPickerSheet] = useState(false);
 
-  useEffect(() => {
-    setBrandsLoading(true);
-    brandsService.getAll()
-      .then(setBrands)
-      .catch(() => {})
-      .finally(() => setBrandsLoading(false));
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      setBrandsLoading(true);
+      brandsService.getAll()
+        .then(setBrands)
+        .catch(() => {})
+        .finally(() => setBrandsLoading(false));
+    }, [])
+  );
 
   const inputStyle = (field: string) => [
     styles.input,
@@ -112,7 +127,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
 
   const openPhotoPicker = () => {
     if (photos.length >= MAX_PHOTOS) {
-      Alert.alert('Límite alcanzado', `Podés agregar hasta ${MAX_PHOTOS} fotos.`);
+      Alert.alert('Límite alcanzado', `Puedes agregar hasta ${MAX_PHOTOS} fotos.`);
       return;
     }
     setShowPickerSheet(true);
@@ -135,13 +150,12 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
   };
 
   const validate = (): string | null => {
-    if (photos.length === 0) return 'Agregá al menos una foto del producto.';
-    if (!name.trim()) return 'El nombre es obligatorio.';
+    if (photos.length === 0) return 'Agrega al menos una foto del producto.';
     if (!model.trim()) return 'El modelo es obligatorio.';
     if (!description.trim()) return 'La descripción es obligatoria.';
     if (!price.trim() || isNaN(Number(price)) || Number(price) <= 0)
-      return 'Ingresá un precio válido mayor a 0.';
-    if (!selectedBrand) return 'Seleccioná una marca.';
+      return 'Ingresa un precio válido mayor a 0.';
+    if (!selectedBrand) return 'Selecciona una marca.';
     return null;
   };
 
@@ -152,6 +166,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
     setPrice('');
     setStock('1');
     setCondition('nuevo');
+    setCategory(null);
     setSelectedBrand(null);
     setPhotos([]);
     setError(null);
@@ -172,6 +187,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
       fd.append('description', description.trim());
       fd.append('stock', String(Math.max(1, parseInt(stock, 10) || 1)));
       fd.append('condition', condition);
+      if (category) fd.append('category', category);
       photos.forEach((asset, i) => {
         const ext = asset.uri.split('.').pop()?.toLowerCase() ?? 'jpg';
         fd.append('images', {
@@ -180,8 +196,6 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
           type: `image/${ext === 'png' ? 'png' : 'jpeg'}`,
         } as any);
       });
-
-      console.log('[AddProduct] payload fields → title:', name.trim(), '| model:', model.trim(), '| price:', parseFloat(price), '| brand:', selectedBrand!._id);
 
       await productsService.create(fd);
       queryClient.invalidateQueries({ queryKey: ['products'] });
@@ -192,7 +206,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
         [{ text: 'Ver mis productos', onPress: () => router.back() }],
       );
     } catch (err: any) {
-      const msg = err?.response?.data?.message ?? 'No se pudo publicar el producto. Intentá de nuevo.';
+      const msg = err?.response?.data?.message ?? 'No se pudo publicar el producto. Intenta de nuevo.';
       setError(Array.isArray(msg) ? msg[0] : msg);
     } finally {
       setSubmitting(false);
@@ -209,7 +223,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => router.navigate(homeRoute as any)}
+          onPress={() => router.back()}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           <Ionicons name="arrow-back" size={22} color={Colors.white} />
@@ -253,6 +267,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
           <Text style={styles.photoHint}>
             {photos.length}/{MAX_PHOTOS} fotos · Requerido para publicar
           </Text>
+          <Text style={styles.photoDimHint}>Recomendado: cuadrada 800×800 px o más · JPG/PNG</Text>
         </View>
 
         <Text style={styles.sectionTitle}>Información del Producto</Text>
@@ -265,27 +280,27 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
         ) : null}
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Nombre (título) *</Text>
+          <Text style={styles.label}>Modelo *</Text>
           <TextInput
-            style={inputStyle('name')}
-            placeholder="ej. Hot Wheels Ferrari 2024"
+            style={inputStyle('model')}
+            placeholder="ej. Ferrari F40, Civic Type R, Supra MK4..."
             placeholderTextColor={Colors.textLight}
-            value={name}
-            onChangeText={setName}
-            onFocus={() => setFocused('name')}
+            value={model}
+            onChangeText={setModel}
+            onFocus={() => setFocused('model')}
             onBlur={() => setFocused(null)}
           />
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Modelo *</Text>
+          <Text style={styles.label}>Título personalizado (opcional)</Text>
           <TextInput
-            style={inputStyle('model')}
-            placeholder="ej. Ferrari F40"
+            style={inputStyle('name')}
+            placeholder="ej. Edición especial 2024, variante custom..."
             placeholderTextColor={Colors.textLight}
-            value={model}
-            onChangeText={setModel}
-            onFocus={() => setFocused('model')}
+            value={name}
+            onChangeText={setName}
+            onFocus={() => setFocused('name')}
             onBlur={() => setFocused(null)}
           />
         </View>
@@ -347,7 +362,9 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
             ) : (
               <>
                 <Text style={[styles.pickerText, !selectedBrand && { color: Colors.textLight }]}>
-                  {selectedBrand ? selectedBrand.name : 'Seleccioná una marca'}
+                  {selectedBrand
+                    ? (selectedBrand.isSystemBrand ? 'Otra marca / No está en la lista' : selectedBrand.name)
+                    : 'Selecciona una marca'}
                 </Text>
                 <Ionicons name="chevron-down" size={18} color={Colors.textLight} />
               </>
@@ -373,6 +390,24 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
             </View>
           </View>
         )}
+
+        <View style={styles.fieldGroup}>
+          <Text style={styles.label}>Categoría <Text style={styles.labelOptional}>(opcional)</Text></Text>
+          <View style={styles.categoryGrid}>
+            {CATEGORIES.map(cat => (
+              <TouchableOpacity
+                key={cat}
+                style={[styles.categoryChip, category === cat && styles.categoryChipActive]}
+                onPress={() => setCategory(prev => (prev === cat ? null : cat))}
+                activeOpacity={0.75}
+              >
+                <Text style={[styles.categoryChipText, category === cat && styles.categoryChipTextActive]}>
+                  {cat}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
 
         <Animated.View style={{ transform: [{ scale: submitScale }] }}>
           <Pressable
@@ -408,7 +443,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
         <View style={styles.overlay}>
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Seleccioná una marca</Text>
+              <Text style={styles.sheetTitle}>Selecciona una marca</Text>
               <TouchableOpacity onPress={() => setPickerVisible(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons name="close" size={22} color={Colors.textPrimary} />
               </TouchableOpacity>
@@ -419,7 +454,7 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
               </View>
             ) : (
               <FlatList
-                data={brands}
+                data={brands.filter(b => !b.isSystemBrand)}
                 keyExtractor={b => b._id}
                 renderItem={({ item }) => (
                   <TouchableOpacity
@@ -435,6 +470,25 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
                   </TouchableOpacity>
                 )}
                 ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: Colors.divider }} />}
+                ListFooterComponent={() => {
+                  const othersBrand = brands.find(b => b.isSystemBrand);
+                  if (!othersBrand) return null;
+                  const isSelected = selectedBrand?.isSystemBrand === true;
+                  return (
+                    <>
+                      <View style={{ height: 1, backgroundColor: Colors.divider }} />
+                      <TouchableOpacity
+                        style={[styles.brandRow, isSelected && styles.brandRowActive]}
+                        onPress={() => { setSelectedBrand(othersBrand); setPickerVisible(false); }}
+                      >
+                        <Text style={[styles.brandRowText, styles.brandRowOther, isSelected && styles.brandRowTextActive]}>
+                          Otra marca / No está en la lista
+                        </Text>
+                        {isSelected && <Ionicons name="checkmark" size={18} color={Colors.accent} />}
+                      </TouchableOpacity>
+                    </>
+                  );
+                }}
               />
             )}
           </View>
@@ -498,6 +552,7 @@ const styles = StyleSheet.create({
   },
   addPhotoBtnText: { fontSize: 11, color: Colors.primaryMid, textAlign: 'center', fontWeight: '600' },
   photoHint: { fontSize: 12, color: Colors.textSecondary },
+  photoDimHint: { fontSize: 11, color: Colors.textLight, textAlign: 'center', marginTop: 2 },
 
   sectionTitle: { fontSize: 16, fontWeight: '800', color: Colors.textPrimary, marginTop: 4 },
   errorBanner: {
@@ -532,6 +587,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   pickerText: { fontSize: 14, color: Colors.textPrimary, flex: 1 },
+  labelOptional: { fontWeight: '400', color: Colors.textLight, fontSize: 12 },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  categoryChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  categoryChipActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
+  categoryChipText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  categoryChipTextActive: { color: Colors.primaryDark, fontWeight: '700' },
   conditionRow: { flexDirection: 'row', gap: 10 },
   conditionBtn: {
     flex: 1,
@@ -591,6 +659,7 @@ const styles = StyleSheet.create({
   brandRowActive: { backgroundColor: '#FFFBEB' },
   brandRowText: { fontSize: 14, color: Colors.textPrimary },
   brandRowTextActive: { fontWeight: '700', color: Colors.primaryDark },
+  brandRowOther: { fontStyle: 'italic', color: Colors.textSecondary },
   noBrands: { padding: 32, alignItems: 'center' },
   noBrandsText: { fontSize: 14, color: Colors.textSecondary },
 });

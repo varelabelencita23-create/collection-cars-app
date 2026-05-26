@@ -38,7 +38,7 @@ const ACCENT = Colors.accent;
 const DARK = Colors.tabBarBg;
 const BORDER = Colors.border;
 const MAX_OFFER_ADS = 10;
-const MAX_STORE_ADS = 10;
+const MAX_STORE_ADS = 11;
 
 const { width } = Dimensions.get('window');
 const CARD_GAP = 12;
@@ -687,11 +687,11 @@ function PromoCard({
 
   return (
     <View style={[cd.container, !item.isActive && cd.inactive]}>
-      <Image
-        source={item.imageUrl ? { uri: item.imageUrl } : bannerOfertasDefault}
-        style={cd.image}
-        resizeMode="cover"
-      />
+      {item.imageUrl ? (
+        <Image source={{ uri: item.imageUrl }} style={cd.image} resizeMode="cover" />
+      ) : (
+        <View style={[cd.image, { backgroundColor: Colors.divider }]} />
+      )}
 
       <View style={cd.footer}>
         <View style={cd.footerLeft}>

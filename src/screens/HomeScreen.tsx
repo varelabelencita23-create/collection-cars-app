@@ -32,7 +32,6 @@ import { SectionTitle } from '../components/ui/SectionTitle';
 import { ProductCard } from '../components/product/ProductCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { offersService, Promotion } from '../services/offers.service';
-import { useOfertasPalleta } from '../hooks/useOfertasPalleta';
 
 const { width } = Dimensions.get('window');
 const SPACING = 16;
@@ -344,16 +343,8 @@ export default function HomeScreen({ profileRoute }: Props) {
   const banners = allPromos.filter(o => o.isActive && o.type === 'offer');
   const storePromos = allPromos.filter(o => o.isActive && o.type === 'new_store');
 
-  const { isActive: ofertasPalletaActive } = useOfertasPalleta();
-
-  // Agrega OFERTAS_Palleta al carrusel como primer item cuando está activado manualmente
-  const displayBanners = useMemo<Promotion[]>(() => {
-    if (!ofertasPalletaActive) return banners;
-    return [
-      { _id: '__oferta_palleta__', type: 'offer', imageUrl: '', isActive: true, isDefault: true, order: -1, createdAt: '' },
-      ...banners,
-    ];
-  }, [banners, ofertasPalletaActive]);
+  const PALLETA_ITEM: Promotion = { _id: '__oferta_palleta__', type: 'offer', imageUrl: '', isActive: true, isDefault: true, order: -1, createdAt: '' };
+  const displayBanners = useMemo<Promotion[]>(() => [PALLETA_ITEM, ...banners], [banners]);
 
   // Autoplay: se reinicia cuando cambia el número de banners
   useEffect(() => {

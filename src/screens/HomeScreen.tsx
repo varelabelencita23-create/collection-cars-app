@@ -942,7 +942,7 @@ const styles = StyleSheet.create({
   bannerContainer: {
     marginTop: 20,
     marginBottom: 8,
-    aspectRatio: 16 / 9,
+    height: BANNER_HEIGHT,
     borderRadius: 20,
     overflow: 'hidden',
     backgroundColor: Colors.divider,
@@ -964,7 +964,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-  bannerItem: { width: BANNER_WIDTH, aspectRatio: 16 / 9, overflow: 'hidden' },
+  bannerItem: { width: BANNER_WIDTH, height: BANNER_HEIGHT, overflow: 'hidden' },
   bannerBottomOverlay: {
     position: 'absolute', bottom: 0, left: 0, right: 0, height: 70,
   },

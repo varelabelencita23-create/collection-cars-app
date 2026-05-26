@@ -1,5 +1,12 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { OFERTA_PALLETA_QUERY_KEY } from '../../src/hooks/useOfertasPalleta';
+
+const bannerOfertasDefault = require('../../assets/OFERTAS_Palleta.png');
+const OFERTA_PALLETA_ID = '__oferta_palleta__';
+const OFERTA_PALLETA_ACTIVE_KEY = 'ofertas_palleta_active';
+const OFERTA_PALLETA_POSITION_KEY = 'ofertas_palleta_position';
 import {
   View,
   Text,
@@ -516,7 +523,7 @@ function CreateModal({
                   </TouchableOpacity>
                 )}
                 <Text style={cm.hint}>
-                  Al tocar esta card en el home se abrirá el perfil de la tienda seleccionada.
+                  Al presionar esta tarjeta en el inicio se abrirá el perfil de la tienda seleccionada.
                 </Text>
               </View>
             ) : null}
@@ -680,7 +687,11 @@ function PromoCard({
 
   return (
     <View style={[cd.container, !item.isActive && cd.inactive]}>
-      <Image source={{ uri: item.imageUrl }} style={cd.image} resizeMode="cover" />
+      <Image
+        source={item.imageUrl ? { uri: item.imageUrl } : bannerOfertasDefault}
+        style={cd.image}
+        resizeMode="cover"
+      />
 
       <View style={cd.footer}>
         <View style={cd.footerLeft}>
@@ -838,7 +849,29 @@ export default function AdminOffersScreen() {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     try {
       const promos = await offersService.getAllAdmin();
-      setPromotions(promos);
+      const hasBackendDefault = promos.some(p => p.type === 'offer' && p.isDefault);
+
+      if (!hasBackendDefault) {
+        const [activeVal, posVal] = await Promise.all([
+          AsyncStorage.getItem(OFERTA_PALLETA_ACTIVE_KEY),
+          AsyncStorage.getItem(OFERTA_PALLETA_POSITION_KEY),
+        ]);
+        const synth: Promotion = {
+          _id: OFERTA_PALLETA_ID,
+          type: 'offer',
+          imageUrl: '',
+          isActive: activeVal !== 'false',
+          isDefault: true,
+          order: -1,
+          createdAt: '',
+        };
+        const offerPromos = promos.filter(p => p.type === 'offer');
+        const pos = posVal !== null ? Math.min(parseInt(posVal, 10), offerPromos.length) : 0;
+        offerPromos.splice(pos, 0, synth);
+        setPromotions([...promos.filter(p => p.type !== 'offer'), ...offerPromos]);
+      } else {
+        setPromotions(promos);
+      }
     } catch {
       setPromotions([]);
     } finally {
@@ -883,7 +916,16 @@ export default function AdminOffersScreen() {
   const handleSaveOrder = async () => {
     setSavingOrder(true);
     try {
-      await Promise.all(filtered.map((p, idx) => offersService.reorder(p._id, idx)));
+      const synthIdx = filtered.findIndex(p => p._id === OFERTA_PALLETA_ID);
+      const realItems = filtered.filter(p => p._id !== OFERTA_PALLETA_ID);
+
+      await Promise.all(realItems.map((p, idx) => offersService.reorder(p._id, idx)));
+
+      if (synthIdx >= 0) {
+        await AsyncStorage.setItem(OFERTA_PALLETA_POSITION_KEY, String(synthIdx));
+        queryClient.setQueryData(OFERTA_PALLETA_QUERY_KEY, filtered[synthIdx]?.isActive ?? true);
+      }
+
       queryClient.invalidateQueries({ queryKey: ['promotions'] });
       setReorderMode(false);
       Alert.alert('Orden guardado', 'El orden de los banners se guardó correctamente.');
@@ -895,6 +937,32 @@ export default function AdminOffersScreen() {
   };
 
   const handleToggle = (item: Promotion) => {
+    if (item._id === OFERTA_PALLETA_ID) {
+      Alert.alert(
+        item.isActive ? 'Desactivar publicidad' : 'Activar publicidad',
+        `¿${item.isActive ? 'Ocultarla' : 'Mostrarla'} en la app?`,
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: item.isActive ? 'Desactivar' : 'Activar',
+            onPress: async () => {
+              setActingId(item._id);
+              const newVal = !item.isActive;
+              try {
+                await AsyncStorage.setItem(OFERTA_PALLETA_ACTIVE_KEY, newVal ? 'true' : 'false');
+                queryClient.setQueryData(OFERTA_PALLETA_QUERY_KEY, newVal);
+                setPromotions(prev => prev.map(p => p._id === OFERTA_PALLETA_ID ? { ...p, isActive: newVal } : p));
+              } catch {
+                Alert.alert('Error', 'No se pudo actualizar la publicidad.');
+              } finally {
+                setActingId(null);
+              }
+            },
+          },
+        ],
+      );
+      return;
+    }
     if (!item.isActive && currentCount >= activeLimit) {
       Alert.alert(
         'Límite alcanzado',
@@ -927,6 +995,30 @@ export default function AdminOffersScreen() {
   };
 
   const handleDelete = (item: Promotion) => {
+    if (item._id === OFERTA_PALLETA_ID) {
+      Alert.alert(
+        'Desactivar banner por defecto',
+        'Este banner es el fallback automático. Desactivarlo lo ocultará del carrusel cuando haya otros banners activos.',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Desactivar',
+            style: 'destructive',
+            onPress: async () => {
+              setActingId(item._id);
+              try {
+                await AsyncStorage.setItem(OFERTA_PALLETA_ACTIVE_KEY, 'false');
+                queryClient.setQueryData(OFERTA_PALLETA_QUERY_KEY, false);
+                setPromotions(prev => prev.map(p => p._id === OFERTA_PALLETA_ID ? { ...p, isActive: false } : p));
+              } catch {} finally {
+                setActingId(null);
+              }
+            },
+          },
+        ],
+      );
+      return;
+    }
     Alert.alert(
       'Eliminar publicidad',
       '¿Eliminar esta publicidad? La acción no se puede deshacer.',
@@ -1063,6 +1155,13 @@ export default function AdminOffersScreen() {
         ) : null}
       </View>
 
+      {tab === 'offer' ? (
+        <View style={s.sizeHintRow}>
+          <Ionicons name="resize-outline" size={11} color="#90A4AE" />
+          <Text style={s.sizeHintText}>Tamaño recomendado: 1280 × 720 px · relación 16:9</Text>
+        </View>
+      ) : null}
+
       {reorderMode && tab === 'offer' ? (
         <TouchableOpacity
           style={[s.saveOrderBtn, savingOrder && { opacity: 0.6 }]}
@@ -1138,8 +1237,8 @@ export default function AdminOffersScreen() {
               </Text>
               <Text style={s.emptySubtitle}>
                 {tab === 'new_store'
-                  ? 'No se encontraron tiendas destacadas. Pulse añadir para agregar una.'
-                  : 'No se encontró publicidad. Pulse añadir para agregar una.'}
+                  ? 'No hay tiendas destacadas. Usa el botón + para agregar una.'
+                  : 'No hay publicidades. Usa el botón + para agregar una.'}
               </Text>
             </View>
           }
@@ -1224,6 +1323,23 @@ const s = StyleSheet.create({
     borderRadius: 12,
   },
   saveOrderText: { fontSize: 14, fontWeight: '700', color: DARK },
+
+  sizeHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
+  },
+  sizeHintText: {
+    fontSize: 11,
+    color: '#90A4AE',
+    fontWeight: '500',
+    letterSpacing: 0.1,
+  },
 
   list: { padding: 16, gap: 14 },
   storeList: { paddingTop: 16 },

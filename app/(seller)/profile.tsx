@@ -430,7 +430,7 @@ function ProfileEditModal({
                 <Ionicons name="camera" size={14} color={Colors.white} />
               </View>
             </TouchableOpacity>
-            <Text style={pm.avatarHint}>Tocá para cambiar la foto</Text>
+            <Text style={pm.avatarHint}>Toca para cambiar la foto</Text>
 
             {/* Nombre */}
             <View style={pm.fieldGroup}>
@@ -737,7 +737,7 @@ export default function SellerProfileScreen() {
               style={[styles.input, { height: 110, textAlignVertical: 'top', paddingTop: 12 }]}
               value={suggestionText}
               onChangeText={setSuggestionText}
-              placeholder="Contanos qué mejorarías o qué te gustaría ver en la app..."
+              placeholder="Cuéntanos qué mejorarías o qué te gustaría ver en la app..."
               placeholderTextColor={Colors.textLight}
               multiline
               maxLength={1000}
@@ -845,6 +845,17 @@ export default function SellerProfileScreen() {
             </>
           ) : null}
         </View>
+        {storeInfo?.storeName ? (
+          <TouchableOpacity
+            style={styles.verTiendaBtn}
+            onPress={() => router.push(`/store/${user?.id}` as any)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="eye-outline" size={16} color={Colors.primaryMid} />
+            <Text style={styles.verTiendaBtnText}>Ver mi tienda</Text>
+            <Ionicons name="chevron-forward" size={16} color={Colors.accent} />
+          </TouchableOpacity>
+        ) : null}
 
         {/* Info section */}
         <Text style={styles.sectionTitle}>Información Personal</Text>
@@ -1031,6 +1042,18 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 14, fontWeight: '600', color: Colors.textPrimary },
   rowValue: { fontSize: 12, color: Colors.textSecondary, marginTop: 1 },
   rowDivider: { height: 1, backgroundColor: Colors.divider, marginLeft: 60 },
+  verTiendaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  verTiendaBtnText: { flex: 1, fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   sheetCard: {

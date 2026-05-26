@@ -1,5 +1,4 @@
 import React, { useState, useContext, useRef, useEffect, useMemo, useCallback } from 'react';
-const bannerOfertasDefault = require('../../assets/banner-ofertas-default.png');
 import {
   View,
   Text,
@@ -33,6 +32,7 @@ import { SectionTitle } from '../components/ui/SectionTitle';
 import { ProductCard } from '../components/product/ProductCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { offersService, Promotion } from '../services/offers.service';
+import { useOfertasPalleta } from '../hooks/useOfertasPalleta';
 
 const { width } = Dimensions.get('window');
 const SPACING = 16;
@@ -42,6 +42,20 @@ const FILTER_ALL = 'all';
 
 function getStoreRoute(storeId: string): string {
   return `/store/${storeId}`;
+}
+
+// ─── Default banner — imagen OFERTAS_Palleta ──────────────────────────────────
+
+const OFERTAS_PALLETA_IMG = require('../../assets/OFERTAS_Palleta.png');
+
+function DefaultBanner() {
+  return (
+    <Image
+      source={OFERTAS_PALLETA_IMG}
+      style={StyleSheet.absoluteFill}
+      resizeMode="cover"
+    />
+  );
 }
 
 // ─── Banner Image — handles loading, error fallback and fade-in ───────────────
@@ -67,9 +81,7 @@ function BannerImage({ uri }: { uri: string }) {
   }, [isValid, error]);
 
   if (!isValid || error) {
-    return (
-      <Image source={bannerOfertasDefault} style={StyleSheet.absoluteFill} resizeMode="cover" />
-    );
+    return <DefaultBanner />;
   }
 
   return (
@@ -148,11 +160,15 @@ function StoryViewer({
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <StatusBar backgroundColor="#000" barStyle="light-content" />
 
-      <Image
-        source={{ uri: item.imageUrl }}
-        style={StyleSheet.absoluteFill}
-        resizeMode="contain"
-      />
+      {item.imageUrl ? (
+        <Image
+          source={{ uri: item.imageUrl }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="contain"
+        />
+      ) : (
+        <DefaultBanner />
+      )}
 
       {/* Nav halves — rendered before controls so controls stay on top */}
       <View style={[StyleSheet.absoluteFill, sv.navRow]}>
@@ -328,18 +344,29 @@ export default function HomeScreen({ profileRoute }: Props) {
   const banners = allPromos.filter(o => o.isActive && o.type === 'offer');
   const storePromos = allPromos.filter(o => o.isActive && o.type === 'new_store');
 
+  const { isActive: ofertasPalletaActive } = useOfertasPalleta();
+
+  // Agrega OFERTAS_Palleta al carrusel solo cuando está activado manualmente y hay otros banners
+  const displayBanners = useMemo<Promotion[]>(() => {
+    if (!ofertasPalletaActive || banners.length === 0) return banners;
+    return [
+      { _id: '__oferta_palleta__', type: 'offer', imageUrl: '', isActive: true, isDefault: true, order: -1, createdAt: '' },
+      ...banners,
+    ];
+  }, [banners, ofertasPalletaActive]);
+
   // Autoplay: se reinicia cuando cambia el número de banners
   useEffect(() => {
-    if (banners.length <= 1) return;
+    if (displayBanners.length <= 1) return;
     bannerAutoRef.current = setInterval(() => {
       setBannerIndex(prev => {
-        const next = (prev + 1) % banners.length;
+        const next = (prev + 1) % displayBanners.length;
         bannerFlatRef.current?.scrollToOffset({ offset: next * BANNER_WIDTH, animated: true });
         return next;
       });
     }, 3000);
     return () => { if (bannerAutoRef.current) clearInterval(bannerAutoRef.current); };
-  }, [banners.length]);
+  }, [displayBanners.length]);
 
 
   const brandList = Array.isArray(brands)
@@ -427,15 +454,15 @@ export default function HomeScreen({ profileRoute }: Props) {
           <Ionicons name="cloud-offline-outline" size={40} color="rgba(255,255,255,0.45)" />
           <Text style={styles.bannerPlaceholderText}>No se pudieron cargar las publicidades</Text>
         </View>
-      ) : banners.length === 0 ? (
+      ) : displayBanners.length === 0 ? (
         <View style={styles.bannerContainer}>
-          <Image source={bannerOfertasDefault} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          <DefaultBanner />
         </View>
       ) : (
         <View style={styles.bannerContainer}>
           <FlatList
             ref={bannerFlatRef}
-            data={banners}
+            data={displayBanners}
             keyExtractor={b => b._id}
             horizontal
             pagingEnabled
@@ -448,11 +475,11 @@ export default function HomeScreen({ profileRoute }: Props) {
             onMomentumScrollEnd={e => {
               const idx = Math.round(e.nativeEvent.contentOffset.x / BANNER_WIDTH);
               setBannerIndex(idx);
-              if (banners.length > 1) {
+              if (displayBanners.length > 1) {
                 if (bannerAutoRef.current) clearInterval(bannerAutoRef.current);
                 bannerAutoRef.current = setInterval(() => {
                   setBannerIndex(prev => {
-                    const next = (prev + 1) % banners.length;
+                    const next = (prev + 1) % displayBanners.length;
                     bannerFlatRef.current?.scrollToOffset({ offset: next * BANNER_WIDTH, animated: true });
                     return next;
                   });
@@ -465,7 +492,7 @@ export default function HomeScreen({ profileRoute }: Props) {
                 activeOpacity={0.95}
                 onPress={() => {
                   if (bannerAutoRef.current) clearInterval(bannerAutoRef.current);
-                  setStoryItems(banners);
+                  setStoryItems(displayBanners);
                   setStoryIndex(index);
                   setStoryVisible(true);
                 }}
@@ -480,9 +507,9 @@ export default function HomeScreen({ profileRoute }: Props) {
             style={styles.bannerBottomOverlay}
             pointerEvents="none"
           />
-          {banners.length > 1 ? (
+          {displayBanners.length > 1 ? (
             <View style={styles.bannerDots}>
-              {banners.map((_, i) => (
+              {displayBanners.map((_, i) => (
                 <View key={i} style={[styles.bannerDot, i === bannerIndex && styles.bannerDotActive]} />
               ))}
             </View>
@@ -915,7 +942,7 @@ const styles = StyleSheet.create({
   bannerContainer: {
     marginTop: 20,
     marginBottom: 8,
-    height: BANNER_HEIGHT,
+    aspectRatio: 16 / 9,
     borderRadius: 20,
     overflow: 'hidden',
     backgroundColor: Colors.divider,
@@ -937,7 +964,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-  bannerItem: { width: BANNER_WIDTH, height: BANNER_HEIGHT, overflow: 'hidden' },
+  bannerItem: { width: BANNER_WIDTH, aspectRatio: 16 / 9, overflow: 'hidden' },
   bannerBottomOverlay: {
     position: 'absolute', bottom: 0, left: 0, right: 0, height: 70,
   },

@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   RefreshControl,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, router } from 'expo-router';
@@ -31,7 +32,7 @@ function SuggestionCard({ item }: { item: Suggestion }) {
           <Text style={sc.userName}>{item.user?.name ?? 'Usuario'}</Text>
           <Text style={sc.userRole}>{item.user?.role} · {item.user?.email}</Text>
         </View>
-        <Text style={sc.date}>{new Date(item.createdAt).toLocaleDateString('es-AR')}</Text>
+        <Text style={sc.date}>{new Date(item.createdAt).toLocaleDateString('es-EC')}</Text>
       </View>
       <Text style={sc.message}>{item.message}</Text>
     </View>
@@ -72,6 +73,7 @@ export default function AdminSuggestionsScreen() {
     try {
       const data = await suggestionsService.getAll();
       setSuggestions(data);
+      await AsyncStorage.setItem('lastSeenSuggestionsCount', String(data.length));
     } catch {
       setSuggestions([]);
     } finally {

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   View,
   Text,
@@ -16,7 +17,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +28,8 @@ import { useAuthStore, UserStoreInfo } from '../../src/store/authStore';
 import { productsService } from '../../src/services/products.service';
 import { usersService } from '../../src/services/users.service';
 import { sellerService } from '../../src/services/seller.service';
+import { reportsService } from '../../src/services/reports.service';
+import { suggestionsService } from '../../src/services/suggestions.service';
 import { StoreInfo } from '../../src/services/stores.service';
 import { StoreEditModal } from '../../src/components/store/StoreEditModal';
 import { useContext } from 'react';
@@ -82,6 +85,28 @@ export default function AdminProfileScreen() {
     staleTime: 15_000,
   });
   const pendingCount = (requestsData as any[]).filter((r: any) => r.status === 'pending').length;
+
+  const { data: reportsData = [] } = useQuery({
+    queryKey: ['adminReports'],
+    queryFn: reportsService.getAll,
+    staleTime: 30_000,
+  });
+  const pendingReportsCount = (reportsData as any[]).filter((r: any) => r.status === 'pending').length;
+
+  const { data: suggestionsData = [] } = useQuery({
+    queryKey: ['adminSuggestions'],
+    queryFn: suggestionsService.getAll,
+    staleTime: 30_000,
+  });
+  const totalSuggestions = (suggestionsData as any[]).length;
+
+  const [lastSeenSuggestions, setLastSeenSuggestions] = useState(0);
+  useFocusEffect(useCallback(() => {
+    AsyncStorage.getItem('lastSeenSuggestionsCount').then(val => {
+      setLastSeenSuggestions(val ? parseInt(val, 10) : 0);
+    });
+  }, []));
+  const newSuggestionsCount = Math.max(0, totalSuggestions - lastSeenSuggestions);
 
   const [editVisible, setEditVisible] = useState(false);
   const [editName, setEditName] = useState('');
@@ -227,7 +252,7 @@ export default function AdminProfileScreen() {
                 <Ionicons name="camera" size={14} color={Colors.white} />
               </View>
             </TouchableOpacity>
-            <Text style={styles.avatarPickerHint}>Tocá para cambiar la foto</Text>
+            <Text style={styles.avatarPickerHint}>Toca para cambiar la foto</Text>
 
             <Text style={styles.inputLabel}>Nombre</Text>
             <TextInput
@@ -439,6 +464,7 @@ export default function AdminProfileScreen() {
               label="Reportes"
               subtitle="Revisa reportes de usuarios, productos y tiendas"
               onPress={() => router.push('/(admin)/reports' as any)}
+              badge={pendingReportsCount > 0 ? pendingReportsCount : undefined}
             />
             <View style={styles.panelDivider} />
             <AdminActionBtn
@@ -446,6 +472,7 @@ export default function AdminProfileScreen() {
               label="Sugerencias"
               subtitle="Mensajes y sugerencias de los usuarios"
               onPress={() => router.push('/(admin)/suggestions' as any)}
+              badge={newSuggestionsCount > 0 ? newSuggestionsCount : undefined}
             />
           </View>
 

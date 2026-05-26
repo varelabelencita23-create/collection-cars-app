@@ -689,6 +689,8 @@ function PromoCard({
     <View style={[cd.container, !item.isActive && cd.inactive]}>
       {item.imageUrl ? (
         <Image source={{ uri: item.imageUrl }} style={cd.image} resizeMode="cover" />
+      ) : item.isDefault ? (
+        <Image source={bannerOfertasDefault} style={cd.image} resizeMode="cover" />
       ) : (
         <View style={[cd.image, { backgroundColor: Colors.divider }]} />
       )}

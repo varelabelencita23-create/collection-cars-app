@@ -346,9 +346,9 @@ export default function HomeScreen({ profileRoute }: Props) {
 
   const { isActive: ofertasPalletaActive } = useOfertasPalleta();
 
-  // Agrega OFERTAS_Palleta al carrusel solo cuando está activado manualmente y hay otros banners
+  // Agrega OFERTAS_Palleta al carrusel como primer item cuando está activado manualmente
   const displayBanners = useMemo<Promotion[]>(() => {
-    if (!ofertasPalletaActive || banners.length === 0) return banners;
+    if (!ofertasPalletaActive) return banners;
     return [
       { _id: '__oferta_palleta__', type: 'offer', imageUrl: '', isActive: true, isDefault: true, order: -1, createdAt: '' },
       ...banners,

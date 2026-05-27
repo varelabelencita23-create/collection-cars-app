@@ -9,9 +9,9 @@ module.exports = ({ config }) => ({
   userInterfaceStyle: 'light',
   newArchEnabled: true,
   splash: {
-    image: './assets/splash-icon.png',
+    image: './assets/splascreen_nocturno.png',
     resizeMode: 'contain',
-    backgroundColor: '#1A1A2E',
+    backgroundColor: '#0D0D0D',
   },
   plugins: [
     'expo-router',
@@ -26,9 +26,9 @@ module.exports = ({ config }) => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#1A1A2E',
-        image: './assets/splash-icon.png',
-        imageWidth: 160,
+        backgroundColor: '#0D0D0D',
+        image: './assets/splascreen_nocturno.png',
+        resizeMode: 'contain',
       },
     ],
     [
@@ -61,6 +61,7 @@ module.exports = ({ config }) => ({
     googleClientId: process.env.GOOGLE_CLIENT_ID_EXPO,
     googleAndroidClientId: process.env.GOOGLE_CLIENT_ID_ANDROID,
     googleIosClientId: process.env.GOOGLE_CLIENT_ID_IOS,
+    emailVerificationRequired: process.env.EMAIL_VERIFICATION_REQUIRED === 'true',
     eas: {
       projectId: '3dc75a5e-51d6-44a4-a7fa-f50173f1c93d',
     },

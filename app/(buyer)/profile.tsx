@@ -25,7 +25,7 @@ import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 import { useAuth } from '../../src/hooks/useAuth';
 import { useAuthStore } from '../../src/store/authStore';
 import { usersService } from '../../src/services/users.service';
-import { formatDateES } from '../../src/utils/formatDate';
+import { formatMemberSince } from '../../src/utils/formatDate';
 import { suggestionsService } from '../../src/services/suggestions.service';
 
 const { width } = Dimensions.get('window');
@@ -175,7 +175,7 @@ export default function ProfileScreen() {
     }
   };
 
-  const memberSince = user?.createdAt ? formatDateES(user.createdAt) : 'Enero de 2024';
+  const memberSince = formatMemberSince(user?.createdAt);
   const sellerStatus = user?.sellerStatus;
 
   const currentAvatarUri = editAvatar ? editAvatar.uri : (user?.avatar ?? null);
@@ -211,7 +211,7 @@ export default function ProfileScreen() {
               style={[styles.inputField, { height: 110, textAlignVertical: 'top', paddingTop: 12 }]}
               value={suggestionText}
               onChangeText={setSuggestionText}
-              placeholder="Contanos qué mejorarías o qué te gustaría ver en la app..."
+              placeholder="Cuéntanos qué mejorarías o qué te gustaría ver en la app..."
               placeholderTextColor={Colors.textLight}
               multiline
               maxLength={1000}
@@ -263,7 +263,7 @@ export default function ProfileScreen() {
                 <Ionicons name="camera" size={14} color={Colors.white} />
               </View>
             </TouchableOpacity>
-            <Text style={styles.avatarPickerHint}>Tocá para cambiar la foto</Text>
+            <Text style={styles.avatarPickerHint}>Toca para cambiar la foto</Text>
 
             <Text style={styles.inputLabel}>Nombre</Text>
             <TextInput
@@ -293,7 +293,7 @@ export default function ProfileScreen() {
               style={styles.inputField}
               value={editPhone}
               onChangeText={setEditPhone}
-              placeholder="Ej: +54 11 1234 5678"
+              placeholder="Ej: +593 99 123 4567"
               placeholderTextColor={Colors.textLight}
               keyboardType="phone-pad"
               maxLength={20}
@@ -357,7 +357,9 @@ export default function ProfileScreen() {
             <Text style={styles.roleText}>Comprador</Text>
           </View>
 
-          <Text style={styles.since}>Miembro desde {memberSince}</Text>
+          {memberSince ? (
+            <Text style={styles.since}>Miembro desde {memberSince}</Text>
+          ) : null}
         </LinearGradient>
 
         {/* Seller CTA — conditional on sellerStatus */}
@@ -421,7 +423,7 @@ export default function ProfileScreen() {
           <SettingRow
             icon="chatbubble-ellipses-outline"
             title="Enviar sugerencia"
-            subtitle="Ayudanos a mejorar la app"
+            subtitle="Ayúdanos a mejorar la app"
             onPress={() => setSuggestionVisible(true)}
           />
         </View>

@@ -35,17 +35,6 @@ const CONDITION_LABELS: Record<string, string> = {
   usado: 'Usado',
 };
 
-const CATEGORIES = [
-  'Mainline',
-  'Premium',
-  'Treasure Hunt',
-  'Super Treasure Hunt',
-  'Rare',
-  'JDM',
-  'Muscle Cars',
-] as const;
-type Category = typeof CATEGORIES[number];
-
 const MAX_PHOTOS = 3;
 
 // ─── Image picker helpers ─────────────────────────────────────────────────────
@@ -97,8 +86,6 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
   const [brandsLoading, setBrandsLoading] = useState(false);
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
-
-  const [category, setCategory] = useState<Category | null>(null);
 
   const [photos, setPhotos] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -166,7 +153,6 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
     setPrice('');
     setStock('1');
     setCondition('nuevo');
-    setCategory(null);
     setSelectedBrand(null);
     setPhotos([]);
     setError(null);
@@ -187,7 +173,6 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
       fd.append('description', description.trim());
       fd.append('stock', String(Math.max(1, parseInt(stock, 10) || 1)));
       fd.append('condition', condition);
-      if (category) fd.append('category', category);
       photos.forEach((asset, i) => {
         const ext = asset.uri.split('.').pop()?.toLowerCase() ?? 'jpg';
         fd.append('images', {
@@ -391,24 +376,6 @@ export default function AddProductScreen({ hideCondition = false }: Props) {
           </View>
         )}
 
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Categoría <Text style={styles.labelOptional}>(opcional)</Text></Text>
-          <View style={styles.categoryGrid}>
-            {CATEGORIES.map(cat => (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.categoryChip, category === cat && styles.categoryChipActive]}
-                onPress={() => setCategory(prev => (prev === cat ? null : cat))}
-                activeOpacity={0.75}
-              >
-                <Text style={[styles.categoryChipText, category === cat && styles.categoryChipTextActive]}>
-                  {cat}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
         <Animated.View style={{ transform: [{ scale: submitScale }] }}>
           <Pressable
             style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
@@ -587,19 +554,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   pickerText: { fontSize: 14, color: Colors.textPrimary, flex: 1 },
-  labelOptional: { fontWeight: '400', color: Colors.textLight, fontSize: 12 },
-  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  categoryChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  categoryChipActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
-  categoryChipText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
-  categoryChipTextActive: { color: Colors.primaryDark, fontWeight: '700' },
   conditionRow: { flexDirection: 'row', gap: 10 },
   conditionBtn: {
     flex: 1,

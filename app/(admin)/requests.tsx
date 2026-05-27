@@ -458,7 +458,7 @@ function DetailModal({
                 <Text style={det.rejectLabel}>Motivo del rechazo (opcional)</Text>
                 <TextInput
                   style={det.rejectInput}
-                  placeholder="Explicá el motivo al solicitante..."
+                  placeholder="Explica el motivo al solicitante..."
                   placeholderTextColor={Colors.textLight}
                   value={rejectReason}
                   onChangeText={setRejectReason}

@@ -1,6 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -17,7 +15,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,14 +25,12 @@ import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 import { useAuthStore, UserStoreInfo } from '../../src/store/authStore';
 import { productsService } from '../../src/services/products.service';
 import { usersService } from '../../src/services/users.service';
-import { sellerService } from '../../src/services/seller.service';
-import { reportsService } from '../../src/services/reports.service';
-import { suggestionsService } from '../../src/services/suggestions.service';
+import { useAdminNotifications } from '../../src/hooks/useAdminNotifications';
 import { StoreInfo } from '../../src/services/stores.service';
 import { StoreEditModal } from '../../src/components/store/StoreEditModal';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
-import { formatDateES } from '../../src/utils/formatDate';
+import { formatMemberSince } from '../../src/utils/formatDate';
 
 const { width } = Dimensions.get('window');
 const ADMIN_BG = Colors.tabBarBg;
@@ -79,34 +75,13 @@ export default function AdminProfileScreen() {
   const [productCount, setProductCount] = useState<number | string>('…');
   const { count: favCount } = useContext(FavoritesContext);
 
-  const { data: requestsData = [] } = useQuery({
-    queryKey: ['sellerRequests'],
-    queryFn: sellerService.getRequests,
-    staleTime: 15_000,
-  });
-  const pendingCount = (requestsData as any[]).filter((r: any) => r.status === 'pending').length;
-
-  const { data: reportsData = [] } = useQuery({
-    queryKey: ['adminReports'],
-    queryFn: reportsService.getAll,
-    staleTime: 30_000,
-  });
-  const pendingReportsCount = (reportsData as any[]).filter((r: any) => r.status === 'pending').length;
-
-  const { data: suggestionsData = [] } = useQuery({
-    queryKey: ['adminSuggestions'],
-    queryFn: suggestionsService.getAll,
-    staleTime: 30_000,
-  });
-  const totalSuggestions = (suggestionsData as any[]).length;
-
-  const [lastSeenSuggestions, setLastSeenSuggestions] = useState(0);
-  useFocusEffect(useCallback(() => {
-    AsyncStorage.getItem('lastSeenSuggestionsCount').then(val => {
-      setLastSeenSuggestions(val ? parseInt(val, 10) : 0);
-    });
-  }, []));
-  const newSuggestionsCount = Math.max(0, totalSuggestions - lastSeenSuggestions);
+  // Single centralized hook — shared query keys deduplicate network calls.
+  // Suggestions badge updates reactively when the Suggestions screen is visited.
+  const {
+    pendingRequests: pendingCount,
+    pendingReports: pendingReportsCount,
+    newSuggestions: newSuggestionsCount,
+  } = useAdminNotifications();
 
   const [editVisible, setEditVisible] = useState(false);
   const [editName, setEditName] = useState('');
@@ -212,7 +187,7 @@ export default function AdminProfileScreen() {
   const initials = user?.name
     ? user.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
     : 'A';
-  const memberSince = user?.createdAt ? formatDateES(user.createdAt) : null;
+  const memberSince = formatMemberSince(user?.createdAt);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>

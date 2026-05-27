@@ -192,7 +192,7 @@ export default function FavoritesScreen() {
       ) : (
         <View style={styles.emptyContainer}>
           <Ionicons name="heart-outline" size={72} color={Colors.border} />
-          <Text style={styles.emptyTitle}>No tenés favoritos aún</Text>
+          <Text style={styles.emptyTitle}>Aún no tienes favoritos</Text>
           <TouchableOpacity
             style={styles.exploreBtn}
             onPress={() => router.push('/(buyer)/home')}

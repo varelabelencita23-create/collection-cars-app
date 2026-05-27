@@ -21,7 +21,7 @@ const persistOptions = {
   dehydrateOptions: {
     shouldDehydrateQuery: (query: Query) => {
       const key = query.queryKey[0];
-      return key === 'products' || key === 'brands' || key === 'promotions';
+      return key === 'brands' || key === 'promotions';
     },
   },
 };

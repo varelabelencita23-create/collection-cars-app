@@ -101,10 +101,9 @@ export default function ProductDetailScreen() {
     '';
 
   const handleWhatsApp = () => {
-    if (!whatsappNumber) return;
     openWhatsApp(
       whatsappNumber,
-      `Hola! Me interesa "${displayTitle}" que encontré en Cars Collections. ¿Sigue disponible?`
+      `¡Hola! Me interesa "${displayTitle}" que encontré en Cars Collections. ¿Sigue disponible?`
     );
   };
 
@@ -236,7 +235,7 @@ export default function ProductDetailScreen() {
           )}
 
           {/* Description */}
-          <Text style={styles.descLabel}>Descripcion</Text>
+          <Text style={styles.descLabel}>Descripción</Text>
           <Text style={styles.desc}>{product.description}</Text>
 
           {/* Seller card */}
@@ -277,7 +276,7 @@ export default function ProductDetailScreen() {
 
           {/* Note */}
           <Text style={styles.note}>
-            Nota: No hay pagos dentro de la aplicación. Los compradores se comunicarán con usted por WhatsApp.
+Nota: No hay pagos dentro de la aplicación. Los interesados te contactarán por WhatsApp.
           </Text>
 
           {/* ── Similar products ─────────────────────────────────────────── */}
@@ -326,19 +325,16 @@ export default function ProductDetailScreen() {
 
       {/* ── Sticky bottom bar ──────────────────────────────────────────── */}
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
-        <Animated.View style={[{ transform: [{ scale: whatsappScale }] }, !whatsappNumber && styles.whatsappBtnDisabled]}>
+        <Animated.View style={{ transform: [{ scale: whatsappScale }] }}>
           <Pressable
             style={styles.whatsappBtn}
             onPress={handleWhatsApp}
-            onPressIn={() => whatsappNumber && press(whatsappScale)}
-            onPressOut={() => whatsappNumber && release(whatsappScale)}
-            android_ripple={whatsappNumber ? { color: 'rgba(255,255,255,0.22)', borderless: false } : null}
-            disabled={!whatsappNumber}
+            onPressIn={() => press(whatsappScale)}
+            onPressOut={() => release(whatsappScale)}
+            android_ripple={{ color: 'rgba(255,255,255,0.22)', borderless: false }}
           >
             <Ionicons name="logo-whatsapp" size={22} color={Colors.white} />
-            <Text style={styles.whatsappText}>
-              {whatsappNumber ? 'Contacto via WhatsApp' : 'Sin teléfono registrado'}
-            </Text>
+            <Text style={styles.whatsappText}>Contacto via WhatsApp</Text>
           </Pressable>
         </Animated.View>
       </View>
@@ -559,7 +555,6 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   whatsappText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
-  whatsappBtnDisabled: { opacity: 0.4 },
   /* Error state */
   errorContainer: {
     flex: 1,

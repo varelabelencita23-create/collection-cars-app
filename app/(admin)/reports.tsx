@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { reportsService, Report, ReportStatus, REPORT_REASONS } from '../../src/services/reports.service';
 import { Colors } from '../../src/constants/colors';
@@ -78,7 +79,7 @@ function ReportCard({
         <Ionicons name="person-outline" size={12} color="#90A4AE" />
         <Text style={rc.metaText}>{item.reporter?.name ?? 'Usuario'} · {item.reporter?.role}</Text>
         <Text style={rc.metaDot}>·</Text>
-        <Text style={rc.metaText}>{new Date(item.createdAt).toLocaleDateString('es-AR')}</Text>
+        <Text style={rc.metaText}>{new Date(item.createdAt).toLocaleDateString('es-EC')}</Text>
       </View>
 
       {item.status === 'pending' ? (
@@ -151,6 +152,7 @@ const rc = StyleSheet.create({
 
 export default function AdminReportsScreen() {
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const [statusTab, setStatusTab] = useState<ReportStatus | 'all'>('all');
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
@@ -162,13 +164,16 @@ export default function AdminReportsScreen() {
     try {
       const data = await reportsService.getAll();
       setReports(data);
+      // Keep the React Query cache in sync so the notification badge reflects
+      // the current pending count without waiting for the next refetchInterval.
+      queryClient.setQueryData(['adminReports'], data);
     } catch {
       setReports([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [queryClient]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -179,7 +184,10 @@ export default function AdminReportsScreen() {
     setActingId(id);
     try {
       const updated = await reportsService.updateStatus(id, status);
-      setReports(prev => prev.map(r => r._id === id ? updated : r));
+      const nextReports = reports.map(r => r._id === id ? updated : r);
+      setReports(nextReports);
+      // Immediately sync the cache so the badge in _layout.tsx drops right away.
+      queryClient.setQueryData(['adminReports'], nextReports);
     } catch {
       Alert.alert('Error', 'No se pudo actualizar el reporte.');
     } finally {

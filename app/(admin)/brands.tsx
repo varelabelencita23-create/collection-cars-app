@@ -543,7 +543,7 @@ export default function BrandsScreen() {
     <View style={styles.empty}>
       <Ionicons name="pricetag-outline" size={64} color="rgba(55,71,79,0.15)" />
       <Text style={styles.emptyTitle}>Sin marcas registradas</Text>
-      <Text style={styles.emptySubtitle}>Tocá el + para agregar la primera marca.</Text>
+      <Text style={styles.emptySubtitle}>Toca el + para agregar la primera marca.</Text>
     </View>
   );
 

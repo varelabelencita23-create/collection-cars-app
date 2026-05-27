@@ -79,7 +79,25 @@
       "Bash(dir src\\\\routes)",
       "Bash(ls src *)",
       "Bash(git restore *)",
-      "Bash(npx expo-doctor *)"
+      "Bash(npx expo-doctor *)",
+      "Bash(grep -r \"banner-ofertas\\\\|OFERTAS\\\\|default.*banner\\\\|fallback\" \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\" --include=\"*.tsx\" --include=\"*.ts\" --include=\"*.json\" ! -path \"*/node_modules/*\")",
+      "Bash(dir \"C:\\\\Users\\\\Liliana\\\\Downloads\" /b)",
+      "Bash(findstr /i \"splash nocturno\")",
+      "Bash(node -e \"const img = require\\('./assets/banner-ofertas-default.png'\\); console.log\\(JSON.stringify\\(img\\)\\);\")",
+      "PowerShell(Add-Type -AssemblyName System.Drawing; $img = [System.Drawing.Image]::FromFile\\(\"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\\\\assets\\\\banner-ofertas-default.png\"\\); Write-Host \"banner-ofertas-default: $\\($img.Width\\) x $\\($img.Height\\)\"; $img.Dispose\\(\\); $img2 = [System.Drawing.Image]::FromFile\\(\"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\\\\assets\\\\splascreen_nocturno.png\"\\); Write-Host \"splascreen_nocturno: $\\($img2.Width\\) x $\\($img2.Height\\)\"; $img2.Dispose\\(\\))",
+      "Bash(Find-Content -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\\\\app\" -Pattern \"FavoritesContext\")",
+      "Bash(findstr -i \"palleta\\\\|oferta\\\\|OFERTA\")",
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Downloads\" | Where-Object { $_.Name -imatch \"palleta|oferta|Palleta\" } | Select-Object Name, FullName)",
+      "PowerShell(Add-Type -AssemblyName System.Drawing; $img = [System.Drawing.Image]::FromFile\\(\"C:\\\\Users\\\\Liliana\\\\Downloads\\\\OFERTAS_Palleta.png\"\\); \"Width: $\\($img.Width\\) px | Height: $\\($img.Height\\) px | Ratio: $\\([math]::Round\\($img.Width/$img.Height, 4\\)\\)\"; $img.Dispose\\(\\))",
+      "PowerShell(git add *)",
+      "PowerShell(git commit -m $msg)",
+      "PowerShell($msg = \"feat: seller storefront link, store reporting, admin badges, banner visual fix`n`n- Seller profile: add Ver mi tienda button linking to public store view`n- Store view: add report-store bottom sheet \\(flag icon, 5 reasons, optional description\\)`n- Admin profile: notification badges for pending reports and new suggestions`n- Admin suggestions: persist last-seen count via AsyncStorage to drive badge`n- Admin offers: swap default banner to OFERTAS_Palleta asset`n- Home banner: replace gradient placeholder with OFERTAS_Palleta image`n- Home banner: fix aspect ratio \\(height fixed to aspectRatio 16/9, responsive\\)`n`nCo-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>\")",
+      "PowerShell(git push *)",
+      "PowerShell(git *)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\" -Exclude \"node_modules\",\".expo\" -Recurse -Name | Where-Object { $_ -notmatch \"node_modules\" -and $_ -notmatch \"\\\\.expo\" } | Select-Object -First 150)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\" -Recurse -Name | Where-Object { $_ -notmatch \"node_modules\" } | Select-Object -First 120)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\" -Recurse -Name | Where-Object { $_ -notmatch \"node_modules\" })",
+      "PowerShell(eas *)"
     ]
   }
 }

@@ -29,7 +29,7 @@ import { usersService } from '../../src/services/users.service';
 import { suggestionsService } from '../../src/services/suggestions.service';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
-import { formatDateES } from '../../src/utils/formatDate';
+import { formatMemberSince } from '../../src/utils/formatDate';
 
 const { width } = Dimensions.get('window');
 
@@ -703,7 +703,7 @@ export default function SellerProfileScreen() {
     : 'V';
 
   const storeInfo = user?.storeInfo;
-  const memberSince = user?.createdAt ? formatDateES(user.createdAt) : null;
+  const memberSince = formatMemberSince(user?.createdAt);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>

@@ -37,17 +37,6 @@ const CONDITION_LABELS: Record<Condition, string> = {
   usado: 'Usado',
 };
 
-const CATEGORIES = [
-  'Mainline',
-  'Premium',
-  'Treasure Hunt',
-  'Super Treasure Hunt',
-  'Rare',
-  'JDM',
-  'Muscle Cars',
-] as const;
-type Category = typeof CATEGORIES[number];
-
 async function pickImageFromSource(source: 'library' | 'camera'): Promise<ImagePicker.ImagePickerAsset | null> {
   if (source === 'library') {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -89,9 +78,6 @@ function EditProductModal({
   const [stockStr, setStockStr] = useState<string>(String(raw.stock ?? 1));
   const [description, setDescription] = useState<string>(raw.description ?? product.description ?? '');
   const [condition, setCondition] = useState<Condition>(product.condition ?? 'nuevo');
-  const [category, setCategory] = useState<Category | null>(
-    (CATEGORIES as readonly string[]).includes(raw.category ?? '') ? raw.category as Category : null
-  );
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(
     brands.find(b => b._id === (typeof raw.brand === 'object' ? raw.brand?._id : raw.brand)) ?? null
   );
@@ -136,7 +122,6 @@ function EditProductModal({
       fd.append('price', String(numPrice));
       fd.append('stock', String(Math.max(0, parseInt(stockStr, 10) || 0)));
       fd.append('condition', condition);
-      if (category) fd.append('category', category);
       if (description.trim()) fd.append('description', description.trim());
       if (selectedBrand) fd.append('brand', selectedBrand._id);
 
@@ -279,26 +264,6 @@ function EditProductModal({
                   >
                     <Text style={[em.conditionText, condition === c && em.conditionTextActive]}>
                       {CONDITION_LABELS[c]}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-
-            {/* Category */}
-            <View style={em.fieldGroup}>
-              <Text style={em.label}>Categoría <Text style={em.labelOptional}>(opcional)</Text></Text>
-              <View style={em.categoryGrid}>
-                {CATEGORIES.map(cat => (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[em.categoryChip, category === cat && em.categoryChipActive]}
-                    onPress={() => setCategory(prev => prev === cat ? null : cat)}
-                    disabled={saving}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[em.categoryChipText, category === cat && em.categoryChipTextActive]}>
-                      {cat}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -539,22 +504,6 @@ const em = StyleSheet.create({
   noBrands: { padding: 32, alignItems: 'center' },
   noBrandsText: { fontSize: 14, color: Colors.textSecondary },
 
-  labelOptional: { fontSize: 12, fontWeight: '400', color: Colors.textSecondary },
-
-  // Category chips
-  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  categoryChip: {
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: Colors.border,
-    backgroundColor: Colors.background,
-  },
-  categoryChipActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
-  categoryChipText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
-  categoryChipTextActive: { color: Colors.primaryDark, fontWeight: '700' },
-
   // Condition chips
   conditionRow: { flexDirection: 'row', gap: 8 },
   conditionBtn: {
@@ -738,13 +687,12 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
       <View style={styles.header}>
         {backRoute ? (
           <TouchableOpacity
-            style={styles.backChip}
+            style={styles.homeBtn}
             onPress={() => router.navigate(backRoute as any)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             activeOpacity={0.75}
           >
-            <Ionicons name="chevron-back" size={16} color={Colors.white} />
-            <Text style={styles.backChipText}>Perfil</Text>
+            <Ionicons name="chevron-back" size={22} color={Colors.white} />
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
@@ -841,24 +789,6 @@ const styles = StyleSheet.create({
   homeBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { flex: 1, color: Colors.white, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   addBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  backChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.13)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
-  },
-  backChipText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: Colors.white,
-    letterSpacing: 0.1,
-  },
-
   list: { paddingHorizontal: 16, paddingTop: 12 },
   separator: { height: 1, backgroundColor: Colors.divider, marginHorizontal: 0 },
 

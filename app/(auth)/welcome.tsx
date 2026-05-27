@@ -18,8 +18,8 @@ const { width, height } = Dimensions.get('window');
 
 const SLIDES = [
   { id: '1', headline: 'Tu marketplace de\ncoleccionables,\nsimple y rápido.' },
-  { id: '2', headline: 'Descubrí modelos\nexclusivos y\nediciones limitadas.' },
-  { id: '3', headline: 'Conectate con\nvendedores verificados\nal instante.' },
+  { id: '2', headline: 'Descubre modelos\nexclusivos y\nediciones limitadas.' },
+  { id: '3', headline: 'Conéctate con\nvendedores verificados\nal instante.' },
 ];
 
 export default function WelcomeScreen() {

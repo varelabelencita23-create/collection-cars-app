@@ -64,11 +64,15 @@ export function useSellerRequest() {
       setTimeout(() => router.back(), 2200);
     } catch (err: unknown) {
       const e = err as any;
-      if (e?.response?.status === 403) {
-        setError('Tu cuenta no puede enviar esta solicitud. Asegurate de estar logueado como comprador.');
+      if (!e?.response) {
+        setError('Sin conexión. Verifica tu internet e intenta de nuevo.');
         return;
       }
-      const msg = e?.response?.data?.message;
+      if (e.response.status === 403) {
+        setError('Tu cuenta no puede enviar esta solicitud. Asegúrate de estar registrado como comprador.');
+        return;
+      }
+      const msg = e.response.data?.message;
       setError(Array.isArray(msg) ? msg[0] : (msg ?? 'Error al enviar la solicitud. Intenta de nuevo.'));
     } finally {
       setLoading(false);

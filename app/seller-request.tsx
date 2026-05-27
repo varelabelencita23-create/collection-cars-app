@@ -255,7 +255,7 @@ export default function SellerRequestScreen() {
           <View style={[styles.pendingBanner, { borderLeftColor: SUCCESS_CLR, backgroundColor: SUCCESS_BG }]}>
             <Ionicons name="checkmark-circle-outline" size={18} color={SUCCESS_CLR} />
             <Text style={[styles.pendingBannerText, { color: SUCCESS_CLR }]}>
-              Tu solicitud fue aprobada. Ya sos vendedor.
+              Tu solicitud fue aprobada. Ya eres vendedor.
             </Text>
           </View>
         ) : null}
@@ -269,9 +269,9 @@ export default function SellerRequestScreen() {
             <Text style={styles.infoTitle}>¿Por qué convertirte en vendedor?</Text>
           </View>
           {[
-            'Llegá a miles de coleccionistas en todo el mundo',
-            'Establecé tus propios precios y condiciones',
-            'Obtené la insignia de vendedor verificado',
+            'Llega a miles de coleccionistas en todo el mundo',
+            'Establece tus propios precios y condiciones',
+            'Obtén la insignia de vendedor verificado',
           ].map((item, i) => (
             <View key={i} style={styles.infoItem}>
               <Ionicons name="checkmark-circle" size={15} color={SUCCESS_CLR} />
@@ -300,7 +300,7 @@ export default function SellerRequestScreen() {
           <Text style={styles.label}>Descripción del negocio *</Text>
           <TextInput
             style={[f('description'), styles.textArea]}
-            placeholder="Contanos sobre tus coleccionables y experiencia..."
+            placeholder="Cuéntanos sobre tus coleccionables y experiencia..."
             placeholderTextColor={TEXT_HINT}
             value={description}
             onChangeText={setDescription}
@@ -438,7 +438,7 @@ export default function SellerRequestScreen() {
           <Text style={styles.requiredTag}>* 2 fotos</Text>
         </Text>
         <Text style={styles.sectionSubtitle}>
-          Mostrá tus coleccionables con buena iluminación
+          Muestra tus coleccionables con buena iluminación
         </Text>
 
         <View style={styles.productPhotosRow}>

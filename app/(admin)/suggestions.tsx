@@ -8,13 +8,13 @@ import {
   TouchableOpacity,
   RefreshControl,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, router } from 'expo-router';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { suggestionsService, Suggestion } from '../../src/services/suggestions.service';
 import { Colors } from '../../src/constants/colors';
+import { useAdminNotifStore } from '../../src/store/adminNotifStore';
 
 const ACCENT = Colors.accent;
 const DARK = Colors.tabBarBg;
@@ -68,19 +68,27 @@ export default function AdminSuggestionsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Capture the setter once; avoids recreating load() when the store reference changes.
+  const setLastSeenSuggestions = useAdminNotifStore(
+    (s) => s.setLastSeenSuggestions,
+  );
+
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     try {
       const data = await suggestionsService.getAll();
       setSuggestions(data);
-      await AsyncStorage.setItem('lastSeenSuggestionsCount', String(data.length));
+      // Mark all currently visible suggestions as seen.
+      // This immediately clears the badge in _layout.tsx and profile.tsx
+      // because both subscribe to the same Zustand store.
+      setLastSeenSuggestions(data.length);
     } catch {
       setSuggestions([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [setLastSeenSuggestions]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 

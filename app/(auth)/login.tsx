@@ -134,6 +134,8 @@ export default function LoginScreen() {
           : errMsg || 'Error al conectar con Google. Intenta de nuevo.',
       );
     }
+
+
   }, [response]);
 
   useEffect(() => {
@@ -249,8 +251,8 @@ export default function LoginScreen() {
           </Text>
           <Text style={styles.subtitle}>
             {tab === 'login'
-              ? 'Inicia sesión para acceder a tus autos\ny favoritos guardados.'
-              : 'Crea tu cuenta para empezar a\ncoleccionar Hot Wheels.'}
+              ? 'Inicia sesión para acceder a tus coleccionables\ny favoritos guardados.'
+              : 'Crea tu cuenta para empezar a\ncoleccionar artículos exclusivos.'}
           </Text>
         </View>
 
@@ -276,7 +278,7 @@ export default function LoginScreen() {
             />
             <TouchableOpacity style={styles.toggleBtn} onPress={() => setTab('login')} activeOpacity={0.8}>
               <Text style={[styles.toggleText, tab === 'login' && styles.toggleTextActive]}>
-                Iniciar Sesion
+                Iniciar Sesión
               </Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.toggleBtn} onPress={() => setTab('register')} activeOpacity={0.8}>

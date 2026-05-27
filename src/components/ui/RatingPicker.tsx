@@ -11,6 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/colors';
 import { ratingsService } from '../../services/ratings.service';
+import { useAuthStore } from '../../store/authStore';
 
 interface RatingPickerProps {
   sellerId: string;
@@ -21,6 +22,7 @@ interface RatingPickerProps {
 const LABELS = ['', 'Muy malo', 'Malo', 'Regular', 'Bueno', 'Excelente'];
 
 export function RatingPicker({ sellerId, isSelf = false, onRated }: RatingPickerProps) {
+  const { user } = useAuthStore();
   const [selected, setSelected] = useState(0);
   const [pressing, setPressing] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -29,7 +31,7 @@ export function RatingPicker({ sellerId, isSelf = false, onRated }: RatingPicker
   const [error, setError] = useState<string | null>(null);
 
   const starAnims = useRef([1, 2, 3, 4, 5].map(() => new Animated.Value(1))).current;
-  const storageKey = `rating_${sellerId}`;
+  const storageKey = `rating_${sellerId}_${user?.id ?? 'anon'}`;
 
   useEffect(() => {
     AsyncStorage.getItem(storageKey).then(val => {

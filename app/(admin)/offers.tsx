@@ -33,6 +33,7 @@ import { offersService, Promotion } from '../../src/services/offers.service';
 import { usersService, AdminSeller } from '../../src/services/users.service';
 import { Colors } from '../../src/constants/colors';
 import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
+import { useAuthStore } from '../../src/store/authStore';
 
 const ACCENT = Colors.accent;
 const DARK = Colors.tabBarBg;
@@ -365,13 +366,39 @@ function CreateModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Needed to inject the admin's own store into the picker.
+  const { user } = useAuthStore();
+
   React.useEffect(() => {
     if (type !== 'new_store') return;
+
     usersService
       .getSellers()
-      .then(data => setSellers(data.filter(s => s.isActive)))
+      .then(data => {
+        const activeSellers = data.filter(s => s.isActive);
+
+        // Admins have stores too. If this admin has a configured store, inject
+        // them at the top of the list so they can feature their own store.
+        // Only add if not already present (defensive guard).
+        if (user?.role === 'admin' && user.storeInfo?.storeName) {
+          const adminEntry: AdminSeller = {
+            _id: user.id,
+            name: user.name,
+            email: user.email,
+            storeInfo: { storeName: user.storeInfo.storeName },
+            isActive: true,
+            sellerStatus: 'approved',
+            createdAt: user.createdAt ?? new Date().toISOString(),
+          };
+          const alreadyInList = activeSellers.some(s => s._id === user.id);
+          setSellers(alreadyInList ? activeSellers : [adminEntry, ...activeSellers]);
+        } else {
+          setSellers(activeSellers);
+        }
+      })
       .catch(() => setSellers([]))
       .finally(() => setSellersLoading(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type]);
 
   const handleSubmit = async () => {

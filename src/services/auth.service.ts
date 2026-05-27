@@ -27,9 +27,10 @@ export interface GoogleAuthResponse extends AuthResponse {
 }
 
 export const authService = {
-  // Returns { message } — does NOT return a token. User must verify email first.
-  register: async (payload: RegisterPayload): Promise<{ message: string }> => {
-    const { data } = await api.post<{ message: string }>('/auth/register', payload);
+  // Returns AuthResponse (token + user) when EMAIL_VERIFICATION_REQUIRED=false,
+  // or { message } when verification is required.
+  register: async (payload: RegisterPayload): Promise<AuthResponse | { message: string }> => {
+    const { data } = await api.post<AuthResponse | { message: string }>('/auth/register', payload);
     return data;
   },
 

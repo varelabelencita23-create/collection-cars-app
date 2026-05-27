@@ -204,13 +204,13 @@ export default function FavoritesScreen() {
           )}
           ListHeaderComponent={
             count > 0 ? (
-              <Text style={styles.hint}>← Deslizá para eliminar</Text>
+              <Text style={styles.hint}>← Desliza para eliminar</Text>
             ) : null
           }
           ListEmptyComponent={
             <View style={styles.empty}>
               <Ionicons name="heart-outline" size={64} color={Colors.border} />
-              <Text style={styles.emptyTitle}>No tenés favoritos aún</Text>
+              <Text style={styles.emptyTitle}>Aún no tienes favoritos</Text>
               <TouchableOpacity
                 style={styles.exploreBtn}
                 onPress={() => router.push(backRoute as any)}

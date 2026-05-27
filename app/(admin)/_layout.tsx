@@ -1,12 +1,11 @@
 import React, { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Tabs, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { sellerService } from '../../src/services/seller.service';
 import { Colors } from '../../src/constants/colors';
 import { useAuthStore } from '../../src/store/authStore';
+import { useAdminNotifications } from '../../src/hooks/useAdminNotifications';
 
 function TabIcon({
   name,
@@ -57,13 +56,9 @@ export default function AdminLayout() {
     }
   }, [_hasHydrated, isAuthenticated, user]);
 
-  const { data: requestsData = [] } = useQuery({
-    queryKey: ['sellerRequests'],
-    queryFn: sellerService.getRequests,
-    staleTime: 15_000,
-    refetchInterval: 30_000,
-  });
-  const pendingCount = (requestsData as any[]).filter(r => r.status === 'pending').length;
+  // Aggregate all admin notification categories into a single reactive total.
+  // React Query deduplicates these queries with screens that use the same keys.
+  const { total: notifTotal } = useAdminNotifications();
 
   return (
     <Tabs
@@ -134,7 +129,7 @@ export default function AdminLayout() {
           tabBarIcon: ({ focused }) => (
             <TabIcon name="person" outline="person-outline" focused={focused} />
           ),
-          tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
+          tabBarBadge: notifTotal > 0 ? notifTotal : undefined,
           tabBarBadgeStyle: { backgroundColor: Colors.error, fontSize: 10 },
         }}
       />

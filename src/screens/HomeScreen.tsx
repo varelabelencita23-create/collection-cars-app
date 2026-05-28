@@ -35,26 +35,15 @@ import { offersService, Promotion } from '../services/offers.service';
 
 const { width } = Dimensions.get('window');
 const SPACING = 16;
-const BANNER_HEIGHT = 196;
 const BANNER_WIDTH = width - SPACING * 2;
+// 16:9 matches the admin upload guidance (1280×720 / 1200×675).
+// Using a ratio-derived height keeps the carousel consistent across all screen sizes
+// (phones, large phones, tablets) and in sync with the admin PromoCard preview.
+const BANNER_HEIGHT = Math.round(BANNER_WIDTH * 9 / 16);
 const FILTER_ALL = 'all';
 
 function getStoreRoute(storeId: string): string {
   return `/store/${storeId}`;
-}
-
-// ─── Default banner — imagen OFERTAS_Palleta ──────────────────────────────────
-
-const OFERTAS_PALLETA_IMG = require('../../assets/OFERTAS_Palleta.png');
-
-function DefaultBanner() {
-  return (
-    <Image
-      source={OFERTAS_PALLETA_IMG}
-      style={StyleSheet.absoluteFill}
-      resizeMode="cover"
-    />
-  );
 }
 
 // ─── Banner Image — handles loading, error fallback and fade-in ───────────────
@@ -80,7 +69,11 @@ function BannerImage({ uri }: { uri: string }) {
   }, [isValid, error]);
 
   if (!isValid || error) {
-    return <DefaultBanner />;
+    return (
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: Colors.primaryDeep, alignItems: 'center', justifyContent: 'center' }]}>
+        <Ionicons name="images-outline" size={36} color="rgba(255,255,255,0.18)" />
+      </View>
+    );
   }
 
   return (
@@ -166,7 +159,9 @@ function StoryViewer({
           resizeMode="contain"
         />
       ) : (
-        <DefaultBanner />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: Colors.primaryDeep, alignItems: 'center', justifyContent: 'center' }]}>
+          <Ionicons name="images-outline" size={48} color="rgba(255,255,255,0.18)" />
+        </View>
       )}
 
       {/* Nav halves — rendered before controls so controls stay on top */}
@@ -283,13 +278,11 @@ export default function HomeScreen({ profileRoute }: Props) {
   const [brandsModalVisible, setBrandsModalVisible] = useState(false);
   const [pendingPriceMin, setPendingPriceMin] = useState('');
   const [pendingPriceMax, setPendingPriceMax] = useState('');
-  const [pendingCondition, setPendingCondition] = useState<'' | 'nuevo' | 'sin_uso' | 'usado'>('');
   const [pendingSort, setPendingSort] = useState<'recent' | 'price_asc' | 'price_desc'>('recent');
   const [pendingMinRating, setPendingMinRating] = useState(0);
   const [activeFilters, setActiveFilters] = useState({
     priceMin: undefined as number | undefined,
     priceMax: undefined as number | undefined,
-    condition: '' as '' | 'nuevo' | 'sin_uso' | 'usado',
     sortBy: 'recent' as 'recent' | 'price_asc' | 'price_desc',
     minRating: 0,
   });
@@ -302,9 +295,19 @@ export default function HomeScreen({ profileRoute }: Props) {
 
   useFocusEffect(
     useCallback(() => {
+      // Reset every active filter so returning to Home always starts clean.
+      setSearch('');
+      setSelectedBrand(FILTER_ALL);
+      setActiveFilters({ priceMin: undefined, priceMax: undefined, sortBy: 'recent', minRating: 0 });
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+      // setFilters is intentionally omitted from deps — its internal setter uses
+      // a functional update (prev =>) so it's always safe to call even if captured
+      // from an earlier render.
+      setFilters({ search: undefined, brand: undefined, minRating: undefined });
+
       queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['promotions'] });
-    }, [queryClient])
+    }, [queryClient]) // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -338,13 +341,22 @@ export default function HomeScreen({ profileRoute }: Props) {
   const { data: allPromos = [], isLoading: bannersLoading, isError: bannersError } = useQuery({
     queryKey: ['promotions'],
     queryFn: () => offersService.getAll(),
-    staleTime: 5 * 60 * 1000, // 5 min — promotions are admin-managed, eventual consistency is fine
+    staleTime: 5 * 60 * 1000,
   });
-  const banners = allPromos.filter(o => o.isActive && o.type === 'offer');
   const storePromos = allPromos.filter(o => o.isActive && o.type === 'new_store');
 
-  const PALLETA_ITEM: Promotion = { _id: '__oferta_palleta__', type: 'offer', imageUrl: '', isActive: true, isDefault: true, order: -1, createdAt: '' };
-  const displayBanners = useMemo<Promotion[]>(() => [PALLETA_ITEM, ...banners], [banners]);
+  // Banners sorted by admin-configured order.
+  // Secondary sort by createdAt breaks ties when order values are equal (stable sort).
+  // Mirrors exactly the sort logic in the admin screen so home always shows the same sequence.
+  const displayBanners = useMemo<Promotion[]>(() => {
+    return allPromos
+      .filter(o => o.isActive && o.type === 'offer')
+      .sort((a, b) => {
+        const diff = (a.order ?? 999) - (b.order ?? 999);
+        if (diff !== 0) return diff;
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      });
+  }, [allPromos]);
 
   // Autoplay: se reinicia cuando cambia el número de banners
   useEffect(() => {
@@ -370,7 +382,6 @@ export default function HomeScreen({ profileRoute }: Props) {
   const hasActiveFilters =
     activeFilters.priceMin !== undefined ||
     activeFilters.priceMax !== undefined ||
-    activeFilters.condition !== '' ||
     activeFilters.sortBy !== 'recent' ||
     activeFilters.minRating > 0;
 
@@ -380,7 +391,7 @@ export default function HomeScreen({ profileRoute }: Props) {
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter(p =>
-        p.title.toLowerCase().includes(q) ||
+        (p.title?.toLowerCase().includes(q) ?? false) ||
         (p.model?.toLowerCase().includes(q) ?? false) ||
         (typeof p.brand === 'object' && p.brand !== null
           ? (p.brand as any).name?.toLowerCase().includes(q)
@@ -391,8 +402,6 @@ export default function HomeScreen({ profileRoute }: Props) {
       list = list.filter(p => p.price >= activeFilters.priceMin!);
     if (activeFilters.priceMax !== undefined)
       list = list.filter(p => p.price <= activeFilters.priceMax!);
-    if (activeFilters.condition)
-      list = list.filter(p => p.condition === activeFilters.condition);
     if (activeFilters.sortBy === 'price_asc')
       list.sort((a, b) => a.price - b.price);
     else if (activeFilters.sortBy === 'price_desc')
@@ -403,7 +412,6 @@ export default function HomeScreen({ profileRoute }: Props) {
   const openFilterModal = () => {
     setPendingPriceMin(activeFilters.priceMin !== undefined ? String(activeFilters.priceMin) : '');
     setPendingPriceMax(activeFilters.priceMax !== undefined ? String(activeFilters.priceMax) : '');
-    setPendingCondition(activeFilters.condition);
     setPendingSort(activeFilters.sortBy);
     setPendingMinRating(activeFilters.minRating);
     setFilterVisible(true);
@@ -415,7 +423,6 @@ export default function HomeScreen({ profileRoute }: Props) {
     const newFilters = {
       priceMin: minNum && !isNaN(minNum) ? minNum : undefined,
       priceMax: maxNum && !isNaN(maxNum) ? maxNum : undefined,
-      condition: pendingCondition,
       sortBy: pendingSort,
       minRating: pendingMinRating,
     };
@@ -427,10 +434,9 @@ export default function HomeScreen({ profileRoute }: Props) {
   const clearFilters = () => {
     setPendingPriceMin('');
     setPendingPriceMax('');
-    setPendingCondition('');
     setPendingSort('recent');
     setPendingMinRating(0);
-    setActiveFilters({ priceMin: undefined, priceMax: undefined, condition: '', sortBy: 'recent', minRating: 0 });
+    setActiveFilters({ priceMin: undefined, priceMax: undefined, sortBy: 'recent', minRating: 0 });
     setFilters({ minRating: undefined });
     setFilterVisible(false);
   };
@@ -445,11 +451,7 @@ export default function HomeScreen({ profileRoute }: Props) {
           <Ionicons name="cloud-offline-outline" size={40} color="rgba(255,255,255,0.45)" />
           <Text style={styles.bannerPlaceholderText}>No se pudieron cargar las publicidades</Text>
         </View>
-      ) : displayBanners.length === 0 ? (
-        <View style={styles.bannerContainer}>
-          <DefaultBanner />
-        </View>
-      ) : (
+      ) : displayBanners.length === 0 ? null : (
         <View style={styles.bannerContainer}>
           <FlatList
             ref={bannerFlatRef}
@@ -699,23 +701,6 @@ export default function HomeScreen({ profileRoute }: Props) {
               </View>
             </View>
 
-            {/* Condition */}
-            <Text style={styles.filterSectionLabel}>CONDICIÓN</Text>
-            <View style={styles.filterChipRow}>
-              {([['', 'Todos'], ['nuevo', 'Nuevo'], ['sin_uso', 'Sin uso'], ['usado', 'Usado']] as const).map(([val, label]) => (
-                <TouchableOpacity
-                  key={val}
-                  style={[styles.filterChip, pendingCondition === val && styles.filterChipActive]}
-                  onPress={() => setPendingCondition(val)}
-                  activeOpacity={0.75}
-                >
-                  <Text style={[styles.filterChipText, pendingCondition === val && styles.filterChipTextActive]}>
-                    {label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
             {/* Sort */}
             <Text style={styles.filterSectionLabel}>ORDENAR POR</Text>
             <View style={styles.filterChipRow}>
@@ -858,6 +843,10 @@ export default function HomeScreen({ profileRoute }: Props) {
           columnWrapperStyle={styles.productRow}
           contentContainerStyle={styles.productList}
           showsVerticalScrollIndicator={false}
+          removeClippedSubviews={Platform.OS === 'android'}
+          maxToRenderPerBatch={8}
+          windowSize={8}
+          initialNumToRender={6}
           ListHeaderComponent={ListHeader}
           onEndReached={fetchMore}
           onEndReachedThreshold={0.3}
@@ -930,13 +919,15 @@ const styles = StyleSheet.create({
   },
 
   // ── Banner ────────────────────────────────────────────────────
+  // Dark background: shown behind contain-mode images (letterboxing) and
+  // during the fade-in skeleton before images load.
   bannerContainer: {
     marginTop: 20,
     marginBottom: 8,
     height: BANNER_HEIGHT,
     borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: Colors.divider,
+    backgroundColor: Colors.primaryDeep,
     shadowColor: Colors.shadowGreen,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.18,
@@ -955,7 +946,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-  bannerItem: { width: BANNER_WIDTH, height: BANNER_HEIGHT, overflow: 'hidden' },
+  bannerItem: { width: BANNER_WIDTH, height: BANNER_HEIGHT, overflow: 'hidden', backgroundColor: Colors.primaryDeep },
   bannerBottomOverlay: {
     position: 'absolute', bottom: 0, left: 0, right: 0, height: 70,
   },

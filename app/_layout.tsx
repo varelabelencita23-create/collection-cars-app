@@ -50,11 +50,19 @@ export default function RootLayout() {
           <Stack.Screen name="(seller)" />
           <Stack.Screen name="(admin)" />
           <Stack.Screen
+            name="onboarding"
+            options={{ animation: 'fade', gestureEnabled: false }}
+          />
+          <Stack.Screen
             name="product/[id]"
             options={{ animation: 'slide_from_right' }}
           />
           <Stack.Screen
             name="store/[id]"
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="store-catalogs/[id]"
             options={{ animation: 'slide_from_right' }}
           />
           <Stack.Screen

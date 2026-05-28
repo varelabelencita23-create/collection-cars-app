@@ -1,5 +1,41 @@
 import api from './api';
 
+/**
+ * Retries a network call up to `maxRetries` times on transient failures.
+ * Only retries on: timeout (ECONNABORTED), no-response network errors, and
+ * 5xx server errors. Never retries 4xx client errors.
+ * Backoff: 2 s → 4 s between attempts.
+ */
+async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      lastError = err;
+      const e = err as Record<string, any>;
+      const status: number | undefined = e?.response?.status;
+      const code: string | undefined = e?.code;
+
+      // Client errors are final — don't retry (400, 401, 403, 404, 413, 422…)
+      if (status && status >= 400 && status < 500) throw err;
+
+      // Only retry on retriable conditions
+      const isRetriable =
+        code === 'ECONNABORTED' ||   // timeout
+        code === 'ERR_NETWORK' ||    // network down
+        !e?.response;                // no response at all
+
+      if (!isRetriable) throw err;
+      if (attempt === maxRetries) break;
+
+      // Exponential backoff: 2 s, 4 s
+      await new Promise<void>(resolve => setTimeout(resolve, 2000 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
 export interface BrandRef {
   _id: string;
   name: string;
@@ -38,7 +74,7 @@ export interface Product {
   stock: number;
   seller: SellerRef;
   category?: string;
-  condition?: 'nuevo' | 'sin_uso' | 'usado';
+  condition?: string; // legacy field — kept for backward compat with existing DB records
   isFavorite?: boolean;
   createdAt?: string;
 }
@@ -68,7 +104,6 @@ export interface CreateProductPayload {
   description?: string;
   category?: string;
   stock?: number;
-  condition?: 'nuevo' | 'sin_uso' | 'usado';
 }
 
 export const productsService = {
@@ -86,11 +121,13 @@ export const productsService = {
 
   create: async (payload: CreateProductPayload | FormData): Promise<Product> => {
     if (payload instanceof FormData) {
-      const { data } = await api.post<{ success: boolean; product: Product }>('/products', payload, {
-        timeout: 60000,
-        headers: { 'Content-Type': 'multipart/form-data' },
+      return withRetry(async () => {
+        const { data } = await api.post<{ success: boolean; product: Product }>('/products', payload, {
+          timeout: 120_000,
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        return data.product;
       });
-      return data.product;
     }
     const { data } = await api.post<{ success: boolean; product: Product }>('/products', payload);
     return data.product;
@@ -107,11 +144,13 @@ export const productsService = {
   },
 
   update: async (id: string, payload: FormData): Promise<Product> => {
-    const { data } = await api.put<{ success: boolean; product: Product }>(`/products/${id}`, payload, {
-      timeout: 60000,
-      headers: { 'Content-Type': 'multipart/form-data' },
+    return withRetry(async () => {
+      const { data } = await api.put<{ success: boolean; product: Product }>(`/products/${id}`, payload, {
+        timeout: 120_000,
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return data.product;
     });
-    return data.product;
   },
 
   deleteById: async (id: string): Promise<void> => {

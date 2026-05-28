@@ -1,4 +1,5 @@
 import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { Config } from '../constants/config';
 import { useAuthStore } from '../store/authStore';
@@ -30,10 +31,29 @@ const processQueue = (error: unknown, token: string | null) => {
   refreshQueue = [];
 };
 
+// Guard: prevents stacking multiple "session expired" alerts when several
+// requests fail simultaneously after a single token refresh failure.
+let sessionExpiredAlertShown = false;
+
 const forceLogout = () => {
   clearPersistedCache();
   useAuthStore.getState().logout();
-  router.replace('/(auth)/welcome');
+
+  if (!sessionExpiredAlertShown) {
+    sessionExpiredAlertShown = true;
+    Alert.alert(
+      'Sesión expirada',
+      'Tu sesión ha expirado. Volvé a iniciar sesión.',
+      [{
+        text: 'Aceptar',
+        onPress: () => {
+          sessionExpiredAlertShown = false;
+          router.replace('/(auth)/welcome');
+        },
+      }],
+      { cancelable: false }
+    );
+  }
 };
 
 api.interceptors.response.use(

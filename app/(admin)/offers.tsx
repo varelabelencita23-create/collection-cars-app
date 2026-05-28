@@ -1,12 +1,5 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { OFERTA_PALLETA_QUERY_KEY } from '../../src/hooks/useOfertasPalleta';
-
-const bannerOfertasDefault = require('../../assets/OFERTAS_Palleta.png');
-const OFERTA_PALLETA_ID = '__oferta_palleta__';
-const OFERTA_PALLETA_ACTIVE_KEY = 'ofertas_palleta_active';
-const OFERTA_PALLETA_POSITION_KEY = 'ofertas_palleta_position';
 import {
   View,
   Text,
@@ -34,11 +27,12 @@ import { usersService, AdminSeller } from '../../src/services/users.service';
 import { Colors } from '../../src/constants/colors';
 import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
 import { useAuthStore } from '../../src/store/authStore';
+import { extractApiError } from '../../src/utils/extractApiError';
 
 const ACCENT = Colors.accent;
 const DARK = Colors.tabBarBg;
 const BORDER = Colors.border;
-const MAX_OFFER_ADS = 11;
+const MAX_OFFER_ADS = 10;
 const MAX_STORE_ADS = 11;
 
 const { width } = Dimensions.get('window');
@@ -94,7 +88,7 @@ function StoriesViewer({
 }) {
   const insets = useSafeAreaInsets();
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
-  const onViewRef = useRef(({ viewableItems }: any) => {
+  const onViewRef = React.useRef(({ viewableItems }: any) => {
     if (viewableItems[0]) setCurrentIndex(viewableItems[0].index ?? 0);
   }).current;
 
@@ -366,7 +360,6 @@ function CreateModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Needed to inject the admin's own store into the picker.
   const { user } = useAuthStore();
 
   React.useEffect(() => {
@@ -377,15 +370,14 @@ function CreateModal({
       .then(data => {
         const activeSellers = data.filter(s => s.isActive);
 
-        // Admins have stores too. If this admin has a configured store, inject
-        // them at the top of the list so they can feature their own store.
-        // Only add if not already present (defensive guard).
-        if (user?.role === 'admin' && user.storeInfo?.storeName) {
+        // Admins have stores too — always inject the current admin at the top
+        // so they can feature their own store, even if storeInfo is not configured.
+        if (user?.role === 'admin') {
           const adminEntry: AdminSeller = {
             _id: user.id,
             name: user.name,
             email: user.email,
-            storeInfo: { storeName: user.storeInfo.storeName },
+            storeInfo: { storeName: user.storeInfo?.storeName },
             isActive: true,
             sellerStatus: 'approved',
             createdAt: user.createdAt ?? new Date().toISOString(),
@@ -456,7 +448,7 @@ function CreateModal({
           <View style={{ width: 34 }} />
         </View>
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView
             contentContainerStyle={[cm.scroll, { paddingBottom: insets.bottom + 24 }]}
             showsVerticalScrollIndicator={false}
@@ -466,7 +458,7 @@ function CreateModal({
               <View style={cm.warnBanner}>
                 <Ionicons name="warning-outline" size={15} color="#E65100" />
                 <Text style={cm.warnText}>
-                  Límite de {limit} activas. Esta publicidad se creará inactiva.
+                  Límite de {limit} activas alcanzado. Desactiva una publicidad antes de agregar otra.
                 </Text>
               </View>
             ) : null}
@@ -543,7 +535,7 @@ function CreateModal({
                     ) : (
                       <>
                         <Ionicons name="storefront-outline" size={22} color="#90A4AE" />
-                        <Text style={cm.selectorPlaceholder}>Seleccionar tienda aprobada</Text>
+                        <Text style={cm.selectorPlaceholder}>Seleccionar tienda</Text>
                         <Ionicons name="chevron-down" size={16} color="#90A4AE" />
                       </>
                     )}
@@ -650,63 +642,27 @@ const cm = StyleSheet.create({
     shadowOpacity: 0.3, shadowRadius: 10, elevation: 4,
   },
   submitText: { color: DARK, fontSize: 15, fontWeight: '800' },
-  sourceOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  sourceSheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    paddingBottom: 36,
-    gap: 12,
-  },
-  sourceTitle: { fontSize: 15, fontWeight: '700', color: DARK, textAlign: 'center', marginBottom: 4 },
-  sourceAcceptBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    backgroundColor: '#FDC010',
-    borderRadius: 12,
-    paddingVertical: 14,
-  },
-  sourceAcceptText: { fontSize: 15, fontWeight: '700', color: '#37474F' },
-  sourceCancelBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#CFD8DC',
-    borderRadius: 12,
-    paddingVertical: 14,
-  },
-  sourceCancelText: { fontSize: 15, color: '#37474F' },
 });
 
 // ─── Promotion card ───────────────────────────────────────────────────────────
 
 function PromoCard({
   item,
-  activeCount,
+  isFirst,
+  isLast,
   onToggle,
   onDelete,
   onMoveUp,
   onMoveDown,
-  isFirst,
-  isLast,
-  reorderMode,
   acting,
 }: {
   item: Promotion;
-  activeCount: number;
-  onToggle: (item: Promotion) => void;
-  onDelete: (item: Promotion) => void;
-  onMoveUp: (item: Promotion) => void;
-  onMoveDown: (item: Promotion) => void;
   isFirst: boolean;
   isLast: boolean;
-  reorderMode: boolean;
+  onToggle: (item: Promotion) => void;
+  onDelete: (item: Promotion) => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
   acting: boolean;
 }) {
   const storeName = item.linkedStoreId?.storeInfo?.storeName;
@@ -716,10 +672,10 @@ function PromoCard({
     <View style={[cd.container, !item.isActive && cd.inactive]}>
       {item.imageUrl ? (
         <Image source={{ uri: item.imageUrl }} style={cd.image} resizeMode="cover" />
-      ) : item.isDefault ? (
-        <Image source={bannerOfertasDefault} style={cd.image} resizeMode="cover" />
       ) : (
-        <View style={[cd.image, { backgroundColor: Colors.divider }]} />
+        <View style={[cd.image, { backgroundColor: Colors.divider, alignItems: 'center', justifyContent: 'center' }]}>
+          <Ionicons name="images-outline" size={32} color={Colors.border} />
+        </View>
       )}
 
       <View style={cd.footer}>
@@ -733,65 +689,56 @@ function PromoCard({
             </View>
           ) : null}
 
-          {item.isDefault ? (
-            <View style={[cd.badge, cd.badgeDefault]}>
-              <Ionicons name="star" size={9} color="#B8860B" />
-              <Text style={[cd.badgeText, cd.badgeTextDefault]}>Default</Text>
-            </View>
-          ) : (
-            <View style={[cd.badge, item.isActive && cd.badgeActive]}>
-              <View style={[cd.dot, item.isActive && cd.dotActive]} />
-              <Text style={[cd.badgeText, item.isActive && cd.badgeTextActive]}>
-                {item.isActive ? 'Activa' : 'Inactiva'}
-              </Text>
-            </View>
-          )}
+          <View style={[cd.badge, item.isActive && cd.badgeActive]}>
+            <View style={[cd.dot, item.isActive && cd.dotActive]} />
+            <Text style={[cd.badgeText, item.isActive && cd.badgeTextActive]}>
+              {item.isActive ? 'Activa' : 'Inactiva'}
+            </Text>
+          </View>
         </View>
 
         <View style={cd.actions}>
-          {reorderMode ? (
-            <>
-              <TouchableOpacity
-                style={[cd.btn, isFirst && { opacity: 0.3 }]}
-                onPress={() => onMoveUp(item)}
-                disabled={isFirst || acting}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Ionicons name="arrow-up" size={18} color={DARK} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[cd.btn, isLast && { opacity: 0.3 }]}
-                onPress={() => onMoveDown(item)}
-                disabled={isLast || acting}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Ionicons name="arrow-down" size={18} color={DARK} />
-              </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <TouchableOpacity
-                style={[cd.btn, acting && { opacity: 0.5 }]}
-                onPress={() => onToggle(item)}
-                disabled={acting}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Ionicons
-                  name={item.isActive ? 'eye-off-outline' : 'eye-outline'}
-                  size={18}
-                  color={item.isActive ? '#546E7A' : ACCENT}
-                />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[cd.btnRed, acting && { opacity: 0.5 }]}
-                onPress={() => onDelete(item)}
-                disabled={acting}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Ionicons name="trash-outline" size={17} color="#E53935" />
-              </TouchableOpacity>
-            </>
-          )}
+          {/* Order arrows */}
+          <TouchableOpacity
+            style={[cd.orderBtn, (isFirst || acting) && cd.orderBtnDisabled]}
+            onPress={onMoveUp}
+            disabled={isFirst || acting}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <Ionicons name="chevron-up" size={18} color={isFirst ? BORDER : DARK} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[cd.orderBtn, (isLast || acting) && cd.orderBtnDisabled]}
+            onPress={onMoveDown}
+            disabled={isLast || acting}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <Ionicons name="chevron-down" size={18} color={isLast ? BORDER : DARK} />
+          </TouchableOpacity>
+
+          {/* Toggle visibility */}
+          <TouchableOpacity
+            style={[cd.btn, acting && { opacity: 0.5 }]}
+            onPress={() => onToggle(item)}
+            disabled={acting}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <Ionicons
+              name={item.isActive ? 'eye-off-outline' : 'eye-outline'}
+              size={18}
+              color={item.isActive ? '#546E7A' : ACCENT}
+            />
+          </TouchableOpacity>
+
+          {/* Delete */}
+          <TouchableOpacity
+            style={[cd.btnRed, acting && { opacity: 0.5 }]}
+            onPress={() => onDelete(item)}
+            disabled={acting}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <Ionicons name="trash-outline" size={17} color="#E53935" />
+          </TouchableOpacity>
         </View>
       </View>
     </View>
@@ -840,9 +787,12 @@ const cd = StyleSheet.create({
   dotActive: { backgroundColor: '#27AE60' },
   badgeText: { fontSize: 11, fontWeight: '600', color: '#546E7A' },
   badgeTextActive: { color: '#085041' },
-  badgeDefault: { backgroundColor: '#FFF9E6', borderColor: '#B8860B' },
-  badgeTextDefault: { color: '#B8860B' },
-  actions: { flexDirection: 'row', gap: 8 },
+  actions: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  orderBtn: {
+    width: 32, height: 32, borderRadius: 8,
+    backgroundColor: '#F5F5F5', alignItems: 'center', justifyContent: 'center',
+  },
+  orderBtnDisabled: { opacity: 0.35 },
   btn: {
     width: 36, height: 36, borderRadius: 10,
     backgroundColor: '#F5F5F5', alignItems: 'center', justifyContent: 'center',
@@ -871,15 +821,16 @@ export default function AdminOffersScreen() {
   const [actingId, setActingId] = useState<string | null>(null);
   const [viewerVisible, setViewerVisible] = useState(false);
   const [viewerInitialIndex, setViewerInitialIndex] = useState(0);
-  const [reorderMode, setReorderMode] = useState(false);
-  const [savingOrder, setSavingOrder] = useState(false);
+  // Ref guard: prevents double-fire on rapid taps before React re-renders.
+  const isReorderingRef = useRef(false);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     try {
       const promos = await offersService.getAllAdmin();
       setPromotions(promos);
-    } catch {
+    } catch (err) {
+      console.error('[AdminOffers] load failed:', err);
       setPromotions([]);
     } finally {
       setLoading(false);
@@ -889,87 +840,82 @@ export default function AdminOffersScreen() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const filtered = promotions.filter(p => p.type === tab);
-  const offerActiveCount = promotions.filter(p => p.type === 'offer' && p.isActive && !p.isDefault).length;
+  // Stable sort: primary by `order` field, secondary by `createdAt` to break ties.
+  // This guarantees consistent ordering even when the backend has duplicate `order` values.
+  const sortedOffers = promotions
+    .filter(p => p.type === 'offer')
+    .sort((a, b) => {
+      const diff = (a.order ?? 999) - (b.order ?? 999);
+      if (diff !== 0) return diff;
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    });
+
+  const realFiltered = promotions.filter(p => p.type === tab);
+  const offerActiveCount = promotions.filter(p => p.type === 'offer' && p.isActive).length;
+
+  const filtered = tab === 'offer' ? sortedOffers : realFiltered;
   const storeCount = promotions.filter(p => p.type === 'new_store').length;
   const activeLimit = tab === 'new_store' ? MAX_STORE_ADS : MAX_OFFER_ADS;
   const currentCount = tab === 'new_store' ? storeCount : offerActiveCount;
   const canAdd = currentCount < activeLimit;
 
-  const handleMoveUp = (item: Promotion) => {
-    const list = filtered;
-    const idx = list.findIndex(p => p._id === item._id);
-    if (idx <= 0) return;
-    const newList = [...list];
-    [newList[idx - 1], newList[idx]] = [newList[idx], newList[idx - 1]];
-    setPromotions(prev => {
-      const others = prev.filter(p => p.type !== tab);
-      return [...others, ...newList];
-    });
-  };
+  // Normalizes the full offer list to sequential 0-based orders after any swap.
+  // Only saves items whose order actually changed → minimal API calls.
+  // Guarantees no gaps or duplicates in persisted order values.
+  const applyReorder = useCallback(async (
+    newSequence: Promotion[],
+    movingId: string,
+  ) => {
+    if (isReorderingRef.current) return;
+    isReorderingRef.current = true;
+    setActingId(movingId);
 
-  const handleMoveDown = (item: Promotion) => {
-    const list = filtered;
-    const idx = list.findIndex(p => p._id === item._id);
-    if (idx < 0 || idx >= list.length - 1) return;
-    const newList = [...list];
-    [newList[idx], newList[idx + 1]] = [newList[idx + 1], newList[idx]];
-    setPromotions(prev => {
-      const others = prev.filter(p => p.type !== tab);
-      return [...others, ...newList];
-    });
-  };
+    // Assign sequential order 0,1,...n-1 to the new arrangement.
+    const normalized = newSequence.map((p, i) => ({ ...p, order: i }));
 
-  const handleSaveOrder = async () => {
-    setSavingOrder(true);
+    // Optimistic local update.
+    const orderMap = new Map(normalized.map(p => [p._id, p.order]));
+    setPromotions(ps =>
+      ps.map(p => p.type === 'offer' ? { ...p, order: orderMap.get(p._id) ?? p.order } : p)
+    );
+
+    // Only persist items whose order value actually changed.
+    const toSave = normalized.filter((p, i) => p.order !== newSequence[i].order);
+
     try {
-      const synthIdx = filtered.findIndex(p => p._id === OFERTA_PALLETA_ID);
-      const realItems = filtered.filter(p => p._id !== OFERTA_PALLETA_ID);
-
-      await Promise.all(realItems.map((p, idx) => offersService.reorder(p._id, idx)));
-
-      if (synthIdx >= 0) {
-        await AsyncStorage.setItem(OFERTA_PALLETA_POSITION_KEY, String(synthIdx));
-        queryClient.setQueryData(OFERTA_PALLETA_QUERY_KEY, filtered[synthIdx]?.isActive ?? true);
+      if (toSave.length > 0) {
+        await Promise.all(toSave.map(p => offersService.reorder(p._id, p.order)));
       }
-
       queryClient.invalidateQueries({ queryKey: ['promotions'] });
-      setReorderMode(false);
-      Alert.alert('Orden guardado', 'El orden de los banners se guardó correctamente.');
-    } catch {
-      Alert.alert('Error', 'No se pudo guardar el orden.');
+    } catch (err) {
+      console.error('[AdminOffers] reorder failed:', err);
+      Alert.alert('No se pudo guardar el orden', extractApiError(err));
+      load();
     } finally {
-      setSavingOrder(false);
+      setActingId(null);
+      isReorderingRef.current = false;
     }
-  };
+  }, [load, queryClient]);
+
+  const handleMoveUp = useCallback((item: Promotion) => {
+    if (isReorderingRef.current) return;
+    const idx = sortedOffers.findIndex(p => p._id === item._id);
+    if (idx <= 0) return;
+    const next = [...sortedOffers];
+    [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+    applyReorder(next, item._id);
+  }, [sortedOffers, applyReorder]);
+
+  const handleMoveDown = useCallback((item: Promotion) => {
+    if (isReorderingRef.current) return;
+    const idx = sortedOffers.findIndex(p => p._id === item._id);
+    if (idx < 0 || idx >= sortedOffers.length - 1) return;
+    const next = [...sortedOffers];
+    [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+    applyReorder(next, item._id);
+  }, [sortedOffers, applyReorder]);
 
   const handleToggle = (item: Promotion) => {
-    if (item._id === OFERTA_PALLETA_ID) {
-      Alert.alert(
-        item.isActive ? 'Desactivar publicidad' : 'Activar publicidad',
-        `¿${item.isActive ? 'Ocultarla' : 'Mostrarla'} en la app?`,
-        [
-          { text: 'Cancelar', style: 'cancel' },
-          {
-            text: item.isActive ? 'Desactivar' : 'Activar',
-            onPress: async () => {
-              setActingId(item._id);
-              const newVal = !item.isActive;
-              try {
-                await AsyncStorage.setItem(OFERTA_PALLETA_ACTIVE_KEY, newVal ? 'true' : 'false');
-                queryClient.setQueryData(OFERTA_PALLETA_QUERY_KEY, newVal);
-                setPromotions(prev => prev.map(p => p._id === OFERTA_PALLETA_ID ? { ...p, isActive: newVal } : p));
-              } catch {
-                Alert.alert('Error', 'No se pudo actualizar la publicidad.');
-              } finally {
-                setActingId(null);
-              }
-            },
-          },
-        ],
-      );
-      return;
-    }
     if (!item.isActive && currentCount >= activeLimit) {
       Alert.alert(
         'Límite alcanzado',
@@ -990,8 +936,9 @@ export default function AdminOffersScreen() {
               const updated = await offersService.toggle(item._id, !item.isActive);
               setPromotions(prev => prev.map(p => p._id === item._id ? updated : p));
               queryClient.invalidateQueries({ queryKey: ['promotions'] });
-            } catch {
-              Alert.alert('Error', 'No se pudo actualizar la publicidad.');
+            } catch (err) {
+              console.error('[AdminOffers] toggle failed:', err);
+              Alert.alert('No se pudo actualizar la publicidad', extractApiError(err));
             } finally {
               setActingId(null);
             }
@@ -1002,30 +949,6 @@ export default function AdminOffersScreen() {
   };
 
   const handleDelete = (item: Promotion) => {
-    if (item._id === OFERTA_PALLETA_ID) {
-      Alert.alert(
-        'Desactivar banner por defecto',
-        'Este banner es el fallback automático. Desactivarlo lo ocultará del carrusel cuando haya otros banners activos.',
-        [
-          { text: 'Cancelar', style: 'cancel' },
-          {
-            text: 'Desactivar',
-            style: 'destructive',
-            onPress: async () => {
-              setActingId(item._id);
-              try {
-                await AsyncStorage.setItem(OFERTA_PALLETA_ACTIVE_KEY, 'false');
-                queryClient.setQueryData(OFERTA_PALLETA_QUERY_KEY, false);
-                setPromotions(prev => prev.map(p => p._id === OFERTA_PALLETA_ID ? { ...p, isActive: false } : p));
-              } catch {} finally {
-                setActingId(null);
-              }
-            },
-          },
-        ],
-      );
-      return;
-    }
     Alert.alert(
       'Eliminar publicidad',
       '¿Eliminar esta publicidad? La acción no se puede deshacer.',
@@ -1040,8 +963,9 @@ export default function AdminOffersScreen() {
               await offersService.remove(item._id);
               setPromotions(prev => prev.filter(p => p._id !== item._id));
               queryClient.invalidateQueries({ queryKey: ['promotions'] });
-            } catch {
-              Alert.alert('Error', 'No se pudo eliminar la publicidad.');
+            } catch (err) {
+              console.error('[AdminOffers] delete offer failed:', err);
+              Alert.alert('No se pudo eliminar la publicidad', extractApiError(err));
             } finally {
               setActingId(null);
             }
@@ -1066,8 +990,9 @@ export default function AdminOffersScreen() {
               await offersService.remove(item._id);
               setPromotions(prev => prev.filter(p => p._id !== item._id));
               queryClient.invalidateQueries({ queryKey: ['promotions'] });
-            } catch {
-              Alert.alert('Error', 'No se pudo eliminar la publicidad.');
+            } catch (err) {
+              console.error('[AdminOffers] delete store ad failed:', err);
+              Alert.alert('No se pudo eliminar la publicidad', extractApiError(err));
             } finally {
               setActingId(null);
             }
@@ -1111,25 +1036,14 @@ export default function AdminOffersScreen() {
           <Ionicons name="arrow-back" size={24} color="#fff" />
         </TouchableOpacity>
         <Text style={s.headerTitle}>Gestionar publicidades</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          {tab === 'offer' ? (
-            <TouchableOpacity
-              style={s.addBtn}
-              onPress={() => { setReorderMode(r => !r); }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name={reorderMode ? 'checkmark-done-outline' : 'swap-vertical-outline'} size={22} color={reorderMode ? ACCENT : '#fff'} />
-            </TouchableOpacity>
-          ) : null}
-          <TouchableOpacity
-            style={[s.addBtn, !canAdd && { opacity: 0.35 }]}
-            onPress={() => { if (canAdd) setFormVisible(true); }}
-            disabled={!canAdd}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="add" size={28} color={canAdd ? ACCENT : '#90A4AE'} />
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={[s.addBtn, !canAdd && { opacity: 0.35 }]}
+          onPress={() => { if (canAdd) setFormVisible(true); }}
+          disabled={!canAdd}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="add" size={28} color={canAdd ? ACCENT : '#90A4AE'} />
+        </TouchableOpacity>
       </View>
 
       {/* Tabs */}
@@ -1169,37 +1083,13 @@ export default function AdminOffersScreen() {
         </View>
       ) : null}
 
-      {reorderMode && tab === 'offer' ? (
-        <TouchableOpacity
-          style={[s.saveOrderBtn, savingOrder && { opacity: 0.6 }]}
-          onPress={handleSaveOrder}
-          disabled={savingOrder}
-          activeOpacity={0.8}
-        >
-          {savingOrder ? (
-            <ActivityIndicator size="small" color={DARK} />
-          ) : (
-            <>
-              <Ionicons name="save-outline" size={16} color={DARK} />
-              <Text style={s.saveOrderText}>Guardar orden</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      ) : null}
-
       {loading ? (
         <LoadingSpinner fullscreen />
-      ) : (
+      ) : tab === 'offer' ? (
         <FlatList
-          key={tab}
-          data={filtered}
+          data={sortedOffers}
           keyExtractor={p => p._id}
-          numColumns={tab === 'new_store' ? 2 : 1}
-          columnWrapperStyle={tab === 'new_store' ? { gap: CARD_GAP, paddingHorizontal: 16 } : undefined}
-          contentContainerStyle={[
-            tab === 'new_store' ? s.storeList : s.list,
-            { paddingBottom: insets.bottom + 80 },
-          ]}
+          contentContainerStyle={[s.list, { paddingBottom: insets.bottom + 80 }]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -1209,44 +1099,56 @@ export default function AdminOffersScreen() {
               colors={[ACCENT]}
             />
           }
-          renderItem={({ item, index }) =>
-            tab === 'new_store' ? (
-              <StoreAdCard
-                item={item}
-                onDelete={() => handleDeleteStoreAd(item)}
-                onPress={() => { setViewerInitialIndex(index); setViewerVisible(true); }}
-                acting={actingId === item._id}
-              />
-            ) : (
-              <PromoCard
-                item={item}
-                activeCount={currentCount}
-                onToggle={handleToggle}
-                onDelete={handleDelete}
-                onMoveUp={handleMoveUp}
-                onMoveDown={handleMoveDown}
-                isFirst={index === 0}
-                isLast={index === filtered.length - 1}
-                reorderMode={reorderMode}
-                acting={actingId === item._id}
-              />
-            )
-          }
+          renderItem={({ item, index }) => (
+            <PromoCard
+              item={item}
+              isFirst={index === 0}
+              isLast={index === sortedOffers.length - 1}
+              onToggle={handleToggle}
+              onDelete={handleDelete}
+              onMoveUp={() => handleMoveUp(item)}
+              onMoveDown={() => handleMoveDown(item)}
+              acting={actingId === item._id}
+            />
+          )}
           ListEmptyComponent={
             <View style={s.empty}>
-              <Ionicons
-                name={tab === 'new_store' ? 'storefront-outline' : 'images-outline'}
-                size={64}
-                color="rgba(55,71,79,0.15)"
-              />
-              <Text style={s.emptyTitle}>
-                {tab === 'new_store' ? 'No se encontraron tiendas destacadas' : 'No se encontró publicidad'}
-              </Text>
-              <Text style={s.emptySubtitle}>
-                {tab === 'new_store'
-                  ? 'No hay tiendas destacadas. Usa el botón + para agregar una.'
-                  : 'No hay publicidades. Usa el botón + para agregar una.'}
-              </Text>
+              <Ionicons name="images-outline" size={64} color="rgba(55,71,79,0.15)" />
+              <Text style={s.emptyTitle}>No se encontró publicidad</Text>
+              <Text style={s.emptySubtitle}>No hay publicidades. Usa el botón + para agregar una.</Text>
+            </View>
+          }
+        />
+      ) : (
+        <FlatList
+          key="new_store"
+          data={realFiltered}
+          keyExtractor={p => p._id}
+          numColumns={2}
+          columnWrapperStyle={{ gap: CARD_GAP, paddingHorizontal: 16 }}
+          contentContainerStyle={[s.storeList, { paddingBottom: insets.bottom + 80 }]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => load(true)}
+              tintColor={ACCENT}
+              colors={[ACCENT]}
+            />
+          }
+          renderItem={({ item, index }) => (
+            <StoreAdCard
+              item={item}
+              onDelete={() => handleDeleteStoreAd(item)}
+              onPress={() => { setViewerInitialIndex(index); setViewerVisible(true); }}
+              acting={actingId === item._id}
+            />
+          )}
+          ListEmptyComponent={
+            <View style={s.empty}>
+              <Ionicons name="storefront-outline" size={64} color="rgba(55,71,79,0.15)" />
+              <Text style={s.emptyTitle}>No se encontraron tiendas destacadas</Text>
+              <Text style={s.emptySubtitle}>No hay tiendas destacadas. Usa el botón + para agregar una.</Text>
             </View>
           }
         />
@@ -1317,19 +1219,6 @@ const s = StyleSheet.create({
     borderColor: '#791F1F',
   },
   limitChipText: { fontSize: 11, fontWeight: '700', color: '#791F1F' },
-
-  saveOrderBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: ACCENT,
-    paddingVertical: 10,
-    marginHorizontal: 16,
-    marginTop: 10,
-    borderRadius: 12,
-  },
-  saveOrderText: { fontSize: 14, fontWeight: '700', color: DARK },
 
   sizeHintRow: {
     flexDirection: 'row',

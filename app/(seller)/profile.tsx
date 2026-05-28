@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +30,8 @@ import { suggestionsService } from '../../src/services/suggestions.service';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { formatMemberSince } from '../../src/utils/formatDate';
+import { useAuth, hydrateUserProfile } from '../../src/hooks/useAuth';
+import { extractApiError } from '../../src/utils/extractApiError';
 
 const { width } = Dimensions.get('window');
 
@@ -101,8 +103,9 @@ function StoreEditModal({
       });
       onSaved(updated);
       onClose();
-    } catch {
-      setError('No se pudo guardar. Intenta de nuevo.');
+    } catch (err) {
+      console.error('[seller/StoreEditModal] save failed:', err);
+      setError(extractApiError(err));
     } finally {
       setSaving(false);
     }
@@ -129,7 +132,7 @@ function StoreEditModal({
           onClose={() => setShowBannerSheet(false)}
         />
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView
             contentContainerStyle={[sm.scroll, { paddingBottom: insets.bottom + 32 }]}
             keyboardShouldPersistTaps="handled"
@@ -377,8 +380,9 @@ function ProfileEditModal({
       });
       onSaved(updated);
       setStatus({ type: 'success', msg: '¡Perfil actualizado correctamente!' });
-    } catch {
-      setStatus({ type: 'error', msg: 'No se pudo guardar. Intenta de nuevo.' });
+    } catch (err) {
+      console.error('[seller/ProfileEditModal] save failed:', err);
+      setStatus({ type: 'error', msg: extractApiError(err) });
     } finally {
       setSaving(false);
     }
@@ -397,7 +401,7 @@ function ProfileEditModal({
           <View style={{ width: 34 }} />
         </View>
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView
             contentContainerStyle={[pm.scroll, { paddingBottom: insets.bottom + 32 }]}
             keyboardShouldPersistTaps="handled"
@@ -637,7 +641,8 @@ function ProfileRow({ icon, label, value, onPress, danger }: RowProps) {
 
 export default function SellerProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, updateUser, logout } = useAuthStore();
+  const { user, updateUser } = useAuthStore();
+  const { logout } = useAuth();
   const [productCount, setProductCount] = useState<number | string>('…');
   const { count: favCount } = useContext(FavoritesContext);
   const [storeEditVisible, setStoreEditVisible] = useState(false);
@@ -654,8 +659,9 @@ export default function SellerProfileScreen() {
       setSuggestionVisible(false);
       setSuggestionText('');
       Alert.alert('¡Gracias!', 'Tu sugerencia fue enviada correctamente.');
-    } catch {
-      Alert.alert('Error', 'No se pudo enviar la sugerencia. Intenta de nuevo.');
+    } catch (err) {
+      console.error('[seller/suggestion] send failed:', err);
+      Alert.alert('No se pudo enviar la sugerencia', extractApiError(err));
     } finally {
       setSendingSuggestion(false);
     }
@@ -669,12 +675,14 @@ export default function SellerProfileScreen() {
     });
   };
 
-  useEffect(() => {
+  useEffect(() => { hydrateUserProfile(updateUser); }, []);
+
+  useFocusEffect(useCallback(() => {
     productsService
       .getMine()
       .then(res => setProductCount(res.total ?? res.products?.length ?? 0))
-      .catch(() => setProductCount('—'));
-  }, []);
+      .catch((err) => { console.warn('[seller] product count fetch failed:', err); setProductCount('—'); });
+  }, []));
 
   const handleLogout = () => {
     Alert.alert(
@@ -682,14 +690,7 @@ export default function SellerProfileScreen() {
       '¿Estás seguro de que quieres cerrar sesión?',
       [
         { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Cerrar sesión',
-          style: 'destructive',
-          onPress: () => {
-            logout();
-            router.replace('/(auth)/welcome');
-          },
-        },
+        { text: 'Cerrar sesión', style: 'destructive', onPress: logout },
       ]
     );
   };
@@ -729,8 +730,8 @@ export default function SellerProfileScreen() {
       ) : null}
 
       <Modal visible={suggestionVisible} animationType="slide" transparent onRequestClose={() => setSuggestionVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.sheetCard}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior="padding">
+          <View style={styles.sheetCard}>
             <View style={styles.sheetHandle} />
             <Text style={styles.sheetTitle}>Enviar sugerencia</Text>
             <TextInput
@@ -755,8 +756,8 @@ export default function SellerProfileScreen() {
                 )}
               </TouchableOpacity>
             </View>
-          </KeyboardAvoidingView>
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <View style={styles.header}>
@@ -771,7 +772,7 @@ export default function SellerProfileScreen() {
         <View style={styles.homeBtn} />
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 80 }]}
         showsVerticalScrollIndicator={false}
@@ -845,17 +846,25 @@ export default function SellerProfileScreen() {
             </>
           ) : null}
         </View>
-        {storeInfo?.storeName ? (
+        <View style={styles.storeQuickActions}>
           <TouchableOpacity
-            style={styles.verTiendaBtn}
+            style={styles.storeQuickBtn}
             onPress={() => router.push(`/store/${user?.id}` as any)}
             activeOpacity={0.8}
           >
-            <Ionicons name="eye-outline" size={16} color={Colors.primaryMid} />
-            <Text style={styles.verTiendaBtnText}>Ver mi tienda</Text>
-            <Ionicons name="chevron-forward" size={16} color={Colors.accent} />
+            <Ionicons name="eye-outline" size={15} color={Colors.primaryMid} />
+            <Text style={styles.storeQuickBtnText}>Ver tienda</Text>
           </TouchableOpacity>
-        ) : null}
+          <View style={styles.storeQuickDivider} />
+          <TouchableOpacity
+            style={styles.storeQuickBtn}
+            onPress={() => router.push(`/store-catalogs/${user?.id}` as any)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="albums-outline" size={15} color={Colors.primaryMid} />
+            <Text style={styles.storeQuickBtnText}>Ver catálogos</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Info section */}
         <Text style={styles.sectionTitle}>Información Personal</Text>
@@ -1042,18 +1051,24 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 14, fontWeight: '600', color: Colors.textPrimary },
   rowValue: { fontSize: 12, color: Colors.textSecondary, marginTop: 1 },
   rowDivider: { height: 1, backgroundColor: Colors.divider, marginLeft: 60 },
-  verTiendaBtn: {
+  storeQuickActions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
     backgroundColor: Colors.surface,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    overflow: 'hidden',
   },
-  verTiendaBtnText: { flex: 1, fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  storeQuickBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 13,
+  },
+  storeQuickDivider: { width: 1, backgroundColor: Colors.divider },
+  storeQuickBtnText: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   sheetCard: {

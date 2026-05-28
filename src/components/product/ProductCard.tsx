@@ -15,6 +15,7 @@ import { Colors } from '../../constants/colors';
 import { Product, SellerRef, BrandRef } from '../../services/products.service';
 import { formatPrice } from '../../utils/formatPrice';
 import { StarRating } from '../ui/StarRating';
+import { isNewProduct } from '../../utils/isNewProduct';
 
 interface ProductCardProps {
   product: Product;
@@ -22,7 +23,7 @@ interface ProductCardProps {
   isFavorite?: boolean;
 }
 
-export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: ProductCardProps) {
+function ProductCardBase({ product, onFavoriteToggle, isFavorite = false }: ProductCardProps) {
   const { width } = useWindowDimensions();
   const CARD_WIDTH = (width - 48) / 2;
   const IMAGE_HEIGHT = Math.round(CARD_WIDTH * 0.92);
@@ -32,31 +33,30 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
   const mountAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.timing(mountAnim, { toValue: 1, duration: 360, useNativeDriver: true }).start();
+    Animated.timing(mountAnim, { toValue: 1, duration: 180, useNativeDriver: true }).start();
   }, []);
 
-  const opacity = mountAnim;
-  const translateY = mountAnim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
+  const translateY = mountAnim.interpolate({ inputRange: [0, 1], outputRange: [6, 0] });
 
   const seller = product.seller as SellerRef;
   const brand = product.brand as BrandRef;
   const sellerLogoUri = seller?.storeInfo?.bannerImage ?? seller?.avatar;
   const sellerDisplayName = seller?.storeInfo?.storeName ?? seller?.name ?? '';
   const brandName = brand?.name ?? '';
-  // "Otros" is the fallback system brand — don't display it; it conveys no useful info to buyers
   const displayBrandName = brandName === 'Otros' ? '' : brandName;
-  const displayTitle = product.title?.trim() || [displayBrandName, product.model].filter(Boolean).join(' ') || 'Sin título';
-  const inStock = product.stock > 0;
 
-  const CONDITION_MAP: Record<string, { label: string; bg: string }> = {
-    nuevo:   { label: 'Nuevo',    bg: 'rgba(34,197,94,0.88)' },
-    sin_uso: { label: 'Sin uso',  bg: 'rgba(59,130,246,0.88)' },
-    usado:   { label: 'Usado',    bg: 'rgba(245,158,11,0.88)' },
-  };
-  const conditionMeta = product.condition ? CONDITION_MAP[product.condition] : null;
+  // Primary: custom title (required for new products). Fallback to model for legacy products.
+  const primaryLabel = product.title?.trim() || product.model?.trim() || 'Sin título';
+  // Secondary: manufacturer/model only when it exists and differs from the custom title.
+  const manufacturerLabel = (product.model?.trim() && product.model.trim() !== product.title?.trim())
+    ? product.model.trim()
+    : null;
+
+  const inStock = product.stock > 0;
+  const showNewBadge = isNewProduct(product.createdAt);
 
   return (
-    <Animated.View style={[styles.card, { width: CARD_WIDTH }, { opacity, transform: [{ translateY }] }]}>
+    <Animated.View style={[styles.card, { width: CARD_WIDTH }, { transform: [{ translateY }] }]}>
       <TouchableOpacity
         activeOpacity={0.92}
         onPress={() => router.push({
@@ -87,12 +87,12 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
             pointerEvents="none"
           />
 
-          {/* Condition chip */}
-          {conditionMeta ? (
-            <View style={[styles.conditionChip, { backgroundColor: conditionMeta.bg }]}>
-              <Text style={styles.conditionText}>{conditionMeta.label}</Text>
+          {/* "Nuevo" badge — auto-expires after 72h based on server createdAt */}
+          {showNewBadge && (
+            <View style={styles.newBadge}>
+              <Text style={styles.newBadgeText}>Nuevo</Text>
             </View>
-          ) : null}
+          )}
 
           <TouchableOpacity
             style={styles.heartBtn}
@@ -132,10 +132,17 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
         {/* Product info */}
         <View style={styles.info}>
           {displayBrandName ? (
-            <Text style={styles.brandName} numberOfLines={1}>{displayBrandName}</Text>
+            <Text style={styles.brandLabel} numberOfLines={1}>{displayBrandName}</Text>
           ) : null}
-          <Text style={styles.title} numberOfLines={2}>{displayTitle}</Text>
+
+          <Text style={styles.modelText} numberOfLines={2}>{primaryLabel}</Text>
+
+          {manufacturerLabel ? (
+            <Text style={styles.customTitleText} numberOfLines={1}>{manufacturerLabel}</Text>
+          ) : null}
+
           <Text style={styles.price}>{formatPrice(product.price)}</Text>
+
           <View style={[styles.stockChip, inStock ? styles.stockIn : styles.stockOut]}>
             <Text style={[styles.stockText, inStock ? styles.stockTextIn : styles.stockTextOut]}>
               {inStock ? `Stock: ${product.stock}` : 'Sin stock'}
@@ -146,6 +153,18 @@ export function ProductCard({ product, onFavoriteToggle, isFavorite = false }: P
     </Animated.View>
   );
 }
+
+export const ProductCard = React.memo(
+  ProductCardBase,
+  (prev, next) =>
+    prev.isFavorite === next.isFavorite &&
+    prev.product._id === next.product._id &&
+    prev.product.title === next.product.title &&
+    prev.product.price === next.product.price &&
+    prev.product.stock === next.product.stock &&
+    prev.product.images?.[0] === next.product.images?.[0] &&
+    prev.product.seller?.averageRating === next.product.seller?.averageRating,
+);
 
 const styles = StyleSheet.create({
   card: {
@@ -161,6 +180,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.divider,
   },
   touchable: { flex: 1 },
+
+  // ── Image ────────────────────────────────────────────────────────────────────
   imageContainer: {
     width: '100%',
     overflow: 'hidden',
@@ -180,23 +201,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.surfaceElevated,
   },
-  conditionChip: {
+
+  // ── "Nuevo" badge ─────────────────────────────────────────────────────────
+  newBadge: {
     position: 'absolute',
-    bottom: 8,
+    top: 8,
     left: 8,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
+    backgroundColor: 'rgba(34,139,34,0.88)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.35)',
   },
-  conditionText: {
+  newBadgeText: {
     fontSize: 9,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#fff',
     letterSpacing: 0.3,
     textTransform: 'uppercase',
   },
+
+  // ── Heart ─────────────────────────────────────────────────────────────────
   heartBtn: {
     position: 'absolute',
     top: 8,
@@ -213,6 +239,8 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
     elevation: 2,
   },
+
+  // ── Seller strip ─────────────────────────────────────────────────────────
   sellerStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -248,23 +276,32 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     letterSpacing: 0.1,
   },
+
+  // ── Product info ──────────────────────────────────────────────────────────
   info: {
     padding: 10,
-    gap: 6,
+    gap: 5,
     backgroundColor: Colors.surface,
   },
-  brandName: {
+  brandLabel: {
     fontSize: 10,
     fontWeight: '700',
     color: Colors.textLight,
     letterSpacing: 0.3,
     textTransform: 'uppercase',
   },
-  title: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textPrimary,
-    lineHeight: 17,
+  modelText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#111111',
+    lineHeight: 18,
+    letterSpacing: -0.1,
+  },
+  customTitleText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+    lineHeight: 15,
   },
   price: {
     fontSize: 15,

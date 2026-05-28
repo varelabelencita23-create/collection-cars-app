@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -22,11 +22,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../../src/constants/colors';
 import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
-import { useAuth } from '../../src/hooks/useAuth';
+import { useAuth, hydrateUserProfile } from '../../src/hooks/useAuth';
 import { useAuthStore } from '../../src/store/authStore';
 import { usersService } from '../../src/services/users.service';
 import { formatMemberSince } from '../../src/utils/formatDate';
 import { suggestionsService } from '../../src/services/suggestions.service';
+import { extractApiError } from '../../src/utils/extractApiError';
 
 const { width } = Dimensions.get('window');
 
@@ -94,8 +95,9 @@ export default function ProfileScreen() {
       setSuggestionVisible(false);
       setSuggestionText('');
       Alert.alert('¡Gracias!', 'Tu sugerencia fue enviada correctamente.');
-    } catch {
-      Alert.alert('Error', 'No se pudo enviar la sugerencia. Intenta de nuevo.');
+    } catch (err) {
+      console.error('[buyer/suggestion] send failed:', err);
+      Alert.alert('No se pudo enviar la sugerencia', extractApiError(err));
     } finally {
       setSendingSuggestion(false);
     }
@@ -168,12 +170,15 @@ export default function ProfileScreen() {
       updateUser({ name: updated.name, email: updated.email, avatar: updated.avatar, phone: updated.phone });
       setEditVisible(false);
       Alert.alert('¡Perfil actualizado!', 'Los cambios se guardaron correctamente.');
-    } catch {
-      Alert.alert('Error', 'No se pudo guardar. Intenta de nuevo.');
+    } catch (err) {
+      console.error('[buyer/profile] save failed:', err);
+      Alert.alert('No se pudo guardar', extractApiError(err));
     } finally {
       setSaving(false);
     }
   };
+
+  useEffect(() => { hydrateUserProfile(updateUser); }, []);
 
   const memberSince = formatMemberSince(user?.createdAt);
   const sellerStatus = user?.sellerStatus;
@@ -203,8 +208,8 @@ export default function ProfileScreen() {
 
       {/* Suggestion modal */}
       <Modal visible={suggestionVisible} animationType="slide" transparent onRequestClose={() => setSuggestionVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalSheet}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <View style={styles.modalSheet}>
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>Enviar sugerencia</Text>
             <TextInput
@@ -229,13 +234,13 @@ export default function ProfileScreen() {
                 )}
               </TouchableOpacity>
             </View>
-          </KeyboardAvoidingView>
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Edit profile modal */}
       <Modal visible={editVisible} animationType="slide" transparent onRequestClose={() => setEditVisible(false)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ImagePickerSheet
             visible={showPickerSheet}
             title="Foto de perfil"
@@ -243,8 +248,7 @@ export default function ProfileScreen() {
             onCamera={handlePickCamera}
             onClose={() => setShowPickerSheet(false)}
           />
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          <View
             style={styles.modalSheet}
           >
             <View style={styles.modalHandle} />
@@ -320,11 +324,11 @@ export default function ProfileScreen() {
                 )}
               </TouchableOpacity>
             </View>
-          </KeyboardAvoidingView>
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 90 }]}

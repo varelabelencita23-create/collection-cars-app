@@ -98,9 +98,9 @@ function StoreDetailModal({
           <View style={{ width: 38 }} />
         </View>
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView
-            contentContainerStyle={[dm.scroll, { paddingBottom: insets.bottom + 32 }]}
+            contentContainerStyle={[dm.scroll, { paddingBottom: 16 }]}
             showsVerticalScrollIndicator={false}
           >
             {/* Store hero */}
@@ -143,29 +143,6 @@ function StoreDetailModal({
               </View>
             </View>
 
-            {/* Action button */}
-            <TouchableOpacity
-              style={[dm.actionBtn, seller.isActive ? dm.actionSuspend : dm.actionActivate, acting && { opacity: 0.6 }]}
-              onPress={handleToggle}
-              disabled={acting}
-              activeOpacity={0.85}
-            >
-              {acting ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <>
-                  <Ionicons
-                    name={seller.isActive ? 'pause-circle-outline' : 'checkmark-circle-outline'}
-                    size={20}
-                    color="#fff"
-                  />
-                  <Text style={dm.actionText}>
-                    {seller.isActive ? 'Suspender tienda' : 'Activar tienda'}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-
             {/* Products section */}
             <Text style={dm.sectionLabel}>PRODUCTOS DE ESTA TIENDA</Text>
             {loadingProducts ? (
@@ -193,6 +170,41 @@ function StoreDetailModal({
               ))
             )}
           </ScrollView>
+
+          {/* Fixed footer: Cancel (left) + primary action (right) */}
+          <View style={[dm.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+            <TouchableOpacity
+              style={dm.cancelBtn}
+              onPress={onClose}
+              disabled={acting}
+              activeOpacity={0.8}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            >
+              <Text style={dm.cancelText}>Cancelar</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[dm.actionBtn, seller.isActive ? dm.actionSuspend : dm.actionActivate, acting && { opacity: 0.6 }]}
+              onPress={handleToggle}
+              disabled={acting}
+              activeOpacity={0.85}
+            >
+              {acting ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <>
+                  <Ionicons
+                    name={seller.isActive ? 'pause-circle-outline' : 'checkmark-circle-outline'}
+                    size={20}
+                    color="#fff"
+                  />
+                  <Text style={dm.actionText}>
+                    {seller.isActive ? 'Suspender tienda' : 'Activar tienda'}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -237,7 +249,28 @@ const dm = StyleSheet.create({
   infoContent: { flex: 1 },
   infoLabel: { fontSize: 11, color: '#90A4AE', fontWeight: '600', marginBottom: 2 },
   infoValue: { fontSize: 14, fontWeight: '600', color: '#37474F' },
+  footer: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#E0E0E0',
+    backgroundColor: '#F5F5F5',
+  },
+  cancelBtn: {
+    flex: 1,
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#90A4AE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+  },
+  cancelText: { fontSize: 15, fontWeight: '700', color: '#546E7A' },
   actionBtn: {
+    flex: 2,
     height: 52, borderRadius: 14, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'center', gap: 10,
     shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25,

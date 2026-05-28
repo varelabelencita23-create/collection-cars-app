@@ -16,6 +16,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Dimensions,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,14 +29,9 @@ import { productsService, Product } from '../services/products.service';
 import { brandsService, Brand } from '../services/brands.service';
 import { formatPrice } from '../utils/formatPrice';
 import { useAuthStore } from '../store/authStore';
+import { extractApiError } from '../utils/extractApiError';
 
-const CONDITIONS = ['nuevo', 'sin_uso', 'usado'] as const;
-type Condition = typeof CONDITIONS[number];
-const CONDITION_LABELS: Record<Condition, string> = {
-  nuevo: 'Nuevo',
-  sin_uso: 'Sin uso',
-  usado: 'Usado',
-};
+const SCREEN_H = Dimensions.get('window').height;
 
 async function pickImageFromSource(source: 'library' | 'camera'): Promise<ImagePicker.ImagePickerAsset | null> {
   if (source === 'library') {
@@ -77,7 +73,6 @@ function EditProductModal({
   const [priceStr, setPriceStr] = useState<string>(String(raw.price ?? ''));
   const [stockStr, setStockStr] = useState<string>(String(raw.stock ?? 1));
   const [description, setDescription] = useState<string>(raw.description ?? product.description ?? '');
-  const [condition, setCondition] = useState<Condition>(product.condition ?? 'nuevo');
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(
     brands.find(b => b._id === (typeof raw.brand === 'object' ? raw.brand?._id : raw.brand)) ?? null
   );
@@ -110,7 +105,7 @@ function EditProductModal({
     : raw.brand?.name ?? (typeof raw.brand === 'string' ? raw.brand : 'Selecciona una marca');
 
   const handleSubmit = async () => {
-    if (!model.trim()) { setError('El modelo es obligatorio.'); return; }
+    if (!title.trim()) { setError('El título personalizado es obligatorio.'); return; }
     const numPrice = parseFloat(priceStr);
     if (isNaN(numPrice) || numPrice <= 0) { setError('Ingresa un precio válido.'); return; }
     setError(null);
@@ -121,7 +116,6 @@ function EditProductModal({
       fd.append('model', model.trim());
       fd.append('price', String(numPrice));
       fd.append('stock', String(Math.max(0, parseInt(stockStr, 10) || 0)));
-      fd.append('condition', condition);
       if (description.trim()) fd.append('description', description.trim());
       if (selectedBrand) fd.append('brand', selectedBrand._id);
 
@@ -140,9 +134,9 @@ function EditProductModal({
       const updated = await productsService.update(product._id, fd);
       onSaved(updated);
       onClose();
-    } catch (err: any) {
-      const msg = err?.response?.data?.message ?? 'No se pudo guardar el producto.';
-      setError(Array.isArray(msg) ? msg[0] : msg);
+    } catch (err: unknown) {
+      console.error('[MyProducts/EditModal] save failed:', err);
+      setError(extractApiError(err));
     } finally {
       setSaving(false);
     }
@@ -185,24 +179,24 @@ function EditProductModal({
             ) : null}
 
             <View style={em.fieldGroup}>
-              <Text style={em.label}>Modelo *</Text>
+              <Text style={em.label}>Título personalizado *</Text>
               <TextInput
                 style={em.input}
-                value={model}
-                onChangeText={setModel}
-                placeholder="ej. Ferrari F40, Civic Type R..."
+                value={title}
+                onChangeText={setTitle}
+                placeholder="ej. Ferrari F40 rojo escala 1:18, edición especial..."
                 placeholderTextColor={Colors.textLight}
                 editable={!saving}
               />
             </View>
 
             <View style={em.fieldGroup}>
-              <Text style={em.label}>Título personalizado (opcional)</Text>
+              <Text style={em.label}>Fabricante (opcional)</Text>
               <TextInput
                 style={em.input}
-                value={title}
-                onChangeText={setTitle}
-                placeholder="ej. Edición especial, variante custom..."
+                value={model}
+                onChangeText={setModel}
+                placeholder="Matchbox, Bburago, Hot Wheels etc."
                 placeholderTextColor={Colors.textLight}
                 editable={!saving}
               />
@@ -247,26 +241,6 @@ function EditProductModal({
                   keyboardType="number-pad"
                   editable={!saving}
                 />
-              </View>
-            </View>
-
-            {/* Condition */}
-            <View style={em.fieldGroup}>
-              <Text style={em.label}>Condición</Text>
-              <View style={em.conditionRow}>
-                {CONDITIONS.map(c => (
-                  <TouchableOpacity
-                    key={c}
-                    style={[em.conditionBtn, condition === c && em.conditionBtnActive]}
-                    onPress={() => setCondition(c)}
-                    disabled={saving}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[em.conditionText, condition === c && em.conditionTextActive]}>
-                      {CONDITION_LABELS[c]}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
               </View>
             </View>
 
@@ -335,7 +309,12 @@ function EditProductModal({
               activeOpacity={0.8}
             >
               {saving ? (
-                <ActivityIndicator size="small" color={Colors.primaryDark} />
+                <>
+                  <ActivityIndicator size="small" color={Colors.primaryDark} />
+                  <Text style={[em.submitText, { fontSize: 13 }]}>
+                    {newPhotos.length > 0 ? 'Subiendo fotos...' : 'Guardando...'}
+                  </Text>
+                </>
               ) : (
                 <>
                   <Ionicons name="save-outline" size={20} color={Colors.primaryDark} />
@@ -348,15 +327,16 @@ function EditProductModal({
       </View>
 
       {/* Brand picker sheet */}
-      <Modal visible={pickerVisible} transparent animationType="slide">
+      <Modal visible={pickerVisible} transparent animationType="slide" statusBarTranslucent>
         <View style={em.overlay}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setPickerVisible(false)} />
-          <View style={[em.sheet, { paddingBottom: insets.bottom + 8 }]}>
+          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setPickerVisible(false)} activeOpacity={1} />
+          <View style={[em.sheet, { maxHeight: SCREEN_H * 0.78, paddingBottom: insets.bottom + 8 }]}>
+            <View style={em.sheetHandle} />
             <View style={em.sheetHeader}>
               <Text style={em.sheetTitle}>Selecciona una marca</Text>
               <TouchableOpacity
                 onPress={() => setPickerVisible(false)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 <Ionicons name="close" size={22} color={Colors.textPrimary} />
               </TouchableOpacity>
@@ -369,12 +349,13 @@ function EditProductModal({
               <FlatList
                 data={brands.filter(b => !b.isSystemBrand)}
                 keyExtractor={b => b._id}
-                style={{ maxHeight: 350 }}
                 showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={[em.brandRow, selectedBrand?._id === item._id && em.brandRowActive]}
                     onPress={() => { setSelectedBrand(item); setPickerVisible(false); }}
+                    activeOpacity={0.7}
                   >
                     <Text style={[em.brandName, selectedBrand?._id === item._id && em.brandNameActive]}>
                       {item.name}
@@ -384,17 +365,18 @@ function EditProductModal({
                     )}
                   </TouchableOpacity>
                 )}
-                ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: Colors.divider }} />}
+                ItemSeparatorComponent={() => <View style={em.separator} />}
                 ListFooterComponent={() => {
                   const othersBrand = brands.find(b => b.isSystemBrand);
                   if (!othersBrand) return null;
                   const isSelected = selectedBrand?.isSystemBrand === true;
                   return (
                     <>
-                      <View style={{ height: 1, backgroundColor: Colors.divider }} />
+                      <View style={em.separator} />
                       <TouchableOpacity
                         style={[em.brandRow, isSelected && em.brandRowActive]}
                         onPress={() => { setSelectedBrand(othersBrand); setPickerVisible(false); }}
+                        activeOpacity={0.7}
                       >
                         <Text style={[em.brandName, em.brandNameOther, isSelected && em.brandNameActive]}>
                           Otra marca / No está en la lista
@@ -476,16 +458,25 @@ const em = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: Colors.overlay, justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: Colors.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '65%',
-    paddingBottom: 8,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    overflow: 'hidden',
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.border,
+    alignSelf: 'center',
+    marginTop: 12,
+    marginBottom: 4,
   },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: Colors.divider,
   },
@@ -494,26 +485,16 @@ const em = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 15,
   },
   brandRowActive: { backgroundColor: '#FFFBEB' },
-  brandName: { fontSize: 14, color: Colors.textPrimary },
+  brandName: { fontSize: 15, color: Colors.textPrimary, flex: 1 },
   brandNameActive: { fontWeight: '700', color: Colors.primaryDark },
   brandNameOther: { fontStyle: 'italic', color: Colors.textSecondary },
-  noBrands: { padding: 32, alignItems: 'center' },
+  separator: { height: 1, backgroundColor: Colors.divider },
+  noBrands: { padding: 40, alignItems: 'center' },
   noBrandsText: { fontSize: 14, color: Colors.textSecondary },
-
-  // Condition chips
-  conditionRow: { flexDirection: 'row', gap: 8 },
-  conditionBtn: {
-    flex: 1, paddingVertical: 10, borderRadius: 10,
-    borderWidth: 1.5, borderColor: Colors.border,
-    backgroundColor: Colors.background, alignItems: 'center',
-  },
-  conditionBtnActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
-  conditionText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
-  conditionTextActive: { color: Colors.primaryDark, fontWeight: '700' },
 
   // Photos
   photosHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -557,7 +538,7 @@ function ProductItem({
   onDelete: (p: Product) => void;
 }) {
   const raw = item as any;
-  const displayName = item.title ?? 'Sin nombre';
+  const displayName = item.title?.trim() || raw.model?.trim() || 'Sin nombre';
   const rawBrandName = typeof item.brand === 'object' ? item.brand?.name : (item.brand as string) ?? '';
   const brandName = rawBrandName === 'Otros' ? '' : rawBrandName;
   const stock = raw.stock ?? item.stock ?? 0;
@@ -616,6 +597,7 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
@@ -624,8 +606,9 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
       const res = await productsService.getMine();
       setProducts(res.products ?? []);
       setTotal(res.total ?? res.products?.length ?? 0);
-    } catch {
-      setError('No se pudieron cargar los productos.');
+    } catch (err) {
+      console.error('[MyProducts] load failed:', err);
+      setError(extractApiError(err));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -635,12 +618,12 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   useEffect(() => {
-    brandsService.getAll().then(setBrands).catch(() => {});
+    brandsService.getAll().then(setBrands).catch((err) => { console.warn('[MyProducts] brands load failed:', err); });
   }, []);
 
   const handleDelete = (item: Product) => {
     const raw = item as any;
-    const name = item.title ?? 'este producto';
+    const name = item.title?.trim() || raw.model?.trim() || 'este producto';
     Alert.alert(
       'Eliminar producto',
       `¿Eliminar "${name}"? Esta acción no se puede deshacer.`,
@@ -655,8 +638,39 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
               queryClient.invalidateQueries({ queryKey: ['products'] });
               setProducts(prev => prev.filter(p => p._id !== item._id));
               setTotal(prev => Math.max(0, prev - 1));
-            } catch {
-              Alert.alert('Error', 'No se pudo eliminar el producto.');
+            } catch (err) {
+              console.error('[MyProducts] delete failed:', err);
+              Alert.alert('No se pudo eliminar el producto', extractApiError(err));
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleBulkDelete = () => {
+    if (products.length === 0 || bulkDeleting) return;
+    Alert.alert(
+      'Eliminar todos los productos',
+      `¿Eliminar los ${products.length} producto${products.length !== 1 ? 's' : ''} publicados? Esta acción no se puede deshacer.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar todos',
+          style: 'destructive',
+          onPress: async () => {
+            setBulkDeleting(true);
+            try {
+              await Promise.all(products.map(p => productsService.deleteById(p._id)));
+              queryClient.invalidateQueries({ queryKey: ['products'] });
+              setProducts([]);
+              setTotal(0);
+            } catch (err) {
+              console.error('[MyProducts] bulk delete failed:', err);
+              Alert.alert('No se pudieron eliminar los productos', extractApiError(err));
+              load();
+            } finally {
+              setBulkDeleting(false);
             }
           },
         },
@@ -740,11 +754,28 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
           }
           ListHeaderComponent={
             total > 0 ? (
-              <View style={styles.totalChip}>
-                <Ionicons name="cube-outline" size={13} color={Colors.textSecondary} />
-                <Text style={styles.totalText}>
-                  {total} producto{total !== 1 ? 's' : ''} publicado{total !== 1 ? 's' : ''}
-                </Text>
+              <View style={styles.listHeader}>
+                <View style={styles.totalChip}>
+                  <Ionicons name="cube-outline" size={13} color={Colors.textSecondary} />
+                  <Text style={styles.totalText}>
+                    {total} producto{total !== 1 ? 's' : ''} publicado{total !== 1 ? 's' : ''}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[styles.bulkDeleteBtn, bulkDeleting && styles.bulkDeleteBtnDisabled]}
+                  onPress={handleBulkDelete}
+                  disabled={bulkDeleting}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  {bulkDeleting ? (
+                    <ActivityIndicator size="small" color={Colors.error} />
+                  ) : (
+                    <>
+                      <Ionicons name="trash-outline" size={14} color={Colors.error} />
+                      <Text style={styles.bulkDeleteText}>Eliminar todos</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
               </View>
             ) : null
           }
@@ -792,20 +823,37 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingTop: 12 },
   separator: { height: 1, backgroundColor: Colors.divider, marginHorizontal: 0 },
 
+  listHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
   totalChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    alignSelf: 'flex-start',
     backgroundColor: Colors.surface,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    marginBottom: 12,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   totalText: { fontSize: 12, fontWeight: '600', color: Colors.textSecondary },
+  bulkDeleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#FFF0F0',
+    borderWidth: 1,
+    borderColor: '#FFCDD2',
+  },
+  bulkDeleteBtnDisabled: { opacity: 0.5 },
+  bulkDeleteText: { fontSize: 12, fontWeight: '700', color: Colors.error },
 
   item: {
     flexDirection: 'row',

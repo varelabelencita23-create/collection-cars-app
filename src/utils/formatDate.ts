@@ -34,7 +34,7 @@ export function formatMemberSince(dateStr: string | undefined | null): string | 
 
   const month = MONTHS_ES[raw.getMonth()];
   const year = raw.getFullYear();
-  return `${month} de ${year}`;
+  return `${month} ${year}`;
 }
 
 export function formatRelative(dateStr: string): string {

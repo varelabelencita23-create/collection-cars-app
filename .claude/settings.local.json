@@ -97,7 +97,20 @@
       "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\" -Exclude \"node_modules\",\".expo\" -Recurse -Name | Where-Object { $_ -notmatch \"node_modules\" -and $_ -notmatch \"\\\\.expo\" } | Select-Object -First 150)",
       "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\" -Recurse -Name | Where-Object { $_ -notmatch \"node_modules\" } | Select-Object -First 120)",
       "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\" -Recurse -Name | Where-Object { $_ -notmatch \"node_modules\" })",
-      "PowerShell(eas *)"
+      "PowerShell(eas *)",
+      "Bash(npm show *)",
+      "Bash(node -e \"require\\('react-native-draggable-flatlist'\\); console.log\\('OK'\\)\")",
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Downloads\" | Where-Object { $_.Name -match \"^[123]\\(ADMIN|SELLER\\)\\\\.\" } | Select-Object Name, Extension)",
+      "PowerShell(New-Item *)",
+      "Bash(curl -s https://collection-cars-api-production.up.railway.app/api/manufacturers)",
+      "Bash(Format-Table -AutoSize)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-api\\\\src\" -Recurse -Force | Where-Object { $_.PSIsContainer } | Select-Object FullName | Format-Table -AutoSize)",
+      "Bash(dir C:\\\\Users\\\\Liliana\\\\Desktop\\\\collection-cars-app\\\\assets\\\\onboarding *)",
+      "Bash(node -e ' *)",
+      "Bash(node -e \"const p = require\\('./package.json'\\); const deps = {...p.dependencies,...p.devDependencies}; ['expo-image','expo-asset','expo-file-system'].forEach\\(k => console.log\\(k + ':', deps[k] || 'NO'\\)\\)\")",
+      "Bash(node -e \"const p=require\\('./package.json'\\); console.log\\('expo-keep-awake:', p.dependencies['expo-keep-awake'] || p.devDependencies['expo-keep-awake']\\)\")",
+      "PowerShell(Get-ChildItem \"C:\\\\Users\\\\Liliana\\\\Downloads\" | Where-Object { $_.Name -match \"\\(ADMIN|SELLER\\)\" } | Select-Object Name, LastWriteTime)",
+      "Bash(xargs grep -l \"suggestion\" -i)"
     ]
   }
 }

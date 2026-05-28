@@ -11,6 +11,7 @@ import {
   Animated,
   Pressable,
   Modal,
+  Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, router } from 'expo-router';
@@ -26,6 +27,9 @@ import { StarRating } from '../../src/components/ui/StarRating';
 import { RatingPicker } from '../../src/components/ui/RatingPicker';
 import { ratingsService, SellerRatingSummary } from '../../src/services/ratings.service';
 import { useAuthStore } from '../../src/store/authStore';
+import { reportsService, ReportReason } from '../../src/services/reports.service';
+import { ReportModal } from '../../src/components/ui/ReportModal';
+import { extractApiError } from '../../src/utils/extractApiError';
 
 const { width } = Dimensions.get('window');
 const IMAGE_HEIGHT = Math.min(width * 0.9, 360);
@@ -38,7 +42,9 @@ export default function ProductDetailScreen() {
 
   let localProduct: ReturnType<typeof useProduct>['product'] = null;
   if (dataParam) {
-    try { localProduct = JSON.parse(dataParam) as typeof localProduct; } catch {}
+    try { localProduct = JSON.parse(dataParam) as typeof localProduct; } catch (err) {
+      console.warn('[product] failed to parse local data param, will fetch from API:', err);
+    }
   }
   const hasLocal = !!localProduct;
 
@@ -56,6 +62,7 @@ export default function ProductDetailScreen() {
   const [sellerRating, setSellerRating] = useState<SellerRatingSummary | null>(null);
   const [liveAvgRating, setLiveAvgRating] = useState<number | null>(null);
   const [liveTotalReviews, setLiveTotalReviews] = useState<number | null>(null);
+  const [reportVisible, setReportVisible] = useState(false);
   const whatsappScale = useRef(new Animated.Value(1)).current;
 
   const press = (a: Animated.Value) =>
@@ -68,7 +75,7 @@ export default function ProductDetailScreen() {
     if (!product?.seller?._id) return;
     ratingsService.getSellerRating(product.seller._id)
       .then(setSellerRating)
-      .catch(() => {});
+      .catch((err) => { console.warn('[product] seller rating fetch failed:', err); });
   }, [product?.seller?._id]);
 
   if (loading) return <LoadingSpinner fullscreen />;
@@ -105,6 +112,23 @@ export default function ProductDetailScreen() {
       whatsappNumber,
       `¡Hola! Me interesa "${displayTitle}" que encontré en Cars Collections. ¿Sigue disponible?`
     );
+  };
+
+  const handleReport = async (reason: ReportReason, description: string) => {
+    try {
+      await reportsService.create({
+        targetType: 'product',
+        targetId: product._id,
+        reason,
+        description: description || undefined,
+      });
+      setReportVisible(false);
+      Alert.alert('Reporte enviado', 'Gracias, el administrador revisará tu reporte.');
+    } catch (err) {
+      console.error('[product/report] submit failed:', err);
+      Alert.alert('No se pudo enviar el reporte', extractApiError(err));
+      throw err;
+    }
   };
 
 
@@ -149,7 +173,17 @@ export default function ProductDetailScreen() {
           <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{displayTitle}</Text>
-        <View style={{ width: 38 }} />
+        {user && product.seller?._id && user.id !== product.seller._id ? (
+          <TouchableOpacity
+            style={styles.headerBtn}
+            onPress={() => setReportVisible(true)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="flag-outline" size={22} color={Colors.white} />
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 40 }} />
+        )}
       </LinearGradient>
 
       <ScrollView
@@ -245,6 +279,24 @@ export default function ProductDetailScreen() {
             sellerAvatar={product.seller.storeInfo?.bannerImage ?? product.seller.avatar}
           />
 
+          {/* Catalog button */}
+          <TouchableOpacity
+            style={styles.catalogBtn}
+            activeOpacity={0.85}
+            onPress={() => router.push(`/store-catalogs/${product.seller._id}` as never)}
+          >
+            <View style={styles.catalogBtnIcon}>
+              <Ionicons name="albums-outline" size={20} color={Colors.primaryMid} />
+            </View>
+            <View style={styles.catalogBtnInfo}>
+              <Text style={styles.catalogBtnTitle}>Ver catálogos</Text>
+              <Text style={styles.catalogBtnSub}>Colecciones del vendedor →</Text>
+            </View>
+            <View style={styles.catalogBtnChevron}>
+              <Ionicons name="chevron-forward" size={16} color={Colors.primaryMid} />
+            </View>
+          </TouchableOpacity>
+
           {/* Seller rating display */}
           {sellerRating !== null ? (
             <View style={styles.sellerRatingRow}>
@@ -338,6 +390,13 @@ Nota: No hay pagos dentro de la aplicación. Los interesados te contactarán por
           </Pressable>
         </Animated.View>
       </View>
+
+      <ReportModal
+        visible={reportVisible}
+        title="Reportar producto"
+        onClose={() => setReportVisible(false)}
+        onSubmit={handleReport}
+      />
     </View>
   );
 }
@@ -487,6 +546,45 @@ const styles = StyleSheet.create({
   ratingPickerWrap: {
     marginTop: 4,
   },
+
+  /* Catalog button — mirrors StoreCard visual style */
+  catalogBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    gap: 12,
+    shadowColor: Colors.shadowGreen,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  catalogBtnIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: Colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
+  },
+  catalogBtnInfo: { flex: 1 },
+  catalogBtnTitle: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary },
+  catalogBtnSub: { fontSize: 12, color: Colors.primaryMid, marginTop: 2, fontWeight: '500' },
+  catalogBtnChevron: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
   note: {
     fontSize: 12,
     color: Colors.textLight,

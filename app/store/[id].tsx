@@ -39,7 +39,9 @@ import { ProductCard } from '../../src/components/product/ProductCard';
 import { StarRating } from '../../src/components/ui/StarRating';
 import { RatingPicker } from '../../src/components/ui/RatingPicker';
 import { useAuthStore } from '../../src/store/authStore';
-import { reportsService, REPORT_REASONS, ReportReason } from '../../src/services/reports.service';
+import { reportsService, ReportReason } from '../../src/services/reports.service';
+import { ReportModal } from '../../src/components/ui/ReportModal';
+import { extractApiError } from '../../src/utils/extractApiError';
 
 const { width } = Dimensions.get('window');
 const BANNER_HEIGHT = 220;
@@ -87,28 +89,22 @@ export default function StoreScreen() {
   }, [selectedBrand, debouncedSearch]);
 
   const [reportVisible, setReportVisible] = useState(false);
-  const [reportReason, setReportReason] = useState<ReportReason | null>(null);
-  const [reportDescription, setReportDescription] = useState('');
-  const [submittingReport, setSubmittingReport] = useState(false);
 
-  const handleReport = async () => {
-    if (!store || !reportReason) return;
-    setSubmittingReport(true);
+  const handleReport = async (reason: ReportReason, description: string) => {
+    if (!store) return;
     try {
       await reportsService.create({
         targetType: 'store',
         targetId: store._id,
-        reason: reportReason,
-        description: reportDescription.trim() || undefined,
+        reason,
+        description: description || undefined,
       });
       setReportVisible(false);
-      setReportReason(null);
-      setReportDescription('');
       Alert.alert('Reporte enviado', 'Gracias, el administrador revisará tu reporte.');
-    } catch {
-      Alert.alert('Error', 'No se pudo enviar el reporte. Intenta de nuevo.');
-    } finally {
-      setSubmittingReport(false);
+    } catch (err) {
+      console.error('[store/report] submit failed:', err);
+      Alert.alert('No se pudo enviar el reporte', extractApiError(err));
+      throw err;
     }
   };
 
@@ -132,7 +128,10 @@ export default function StoreScreen() {
     [waScale],
   );
   const openLink = useCallback((url: string) => {
-    Linking.openURL(url).catch(() => {});
+    Linking.openURL(url).catch((err) => {
+      console.warn('[store] openLink failed for url:', url, err);
+      Alert.alert('No se pudo abrir el enlace', 'Verifica que la dirección sea correcta e intenta de nuevo.');
+    });
   }, []);
 
   if (storeLoading) return <LoadingSpinner fullscreen />;
@@ -152,7 +151,7 @@ export default function StoreScreen() {
   const si = store.storeInfo;
   const storeName = si?.storeName ?? store.name;
   const raw = si?.startDate ?? store.createdAt;
-  const sinceYear = raw ? new Date(raw).getFullYear() : '2024';
+  const sinceYear = raw ? new Date(raw).getFullYear() : null;
 
   const hasWhatsApp = !!si?.whatsappNumber;
   const hasInstagram = !!si?.instagramUrl;
@@ -215,7 +214,9 @@ export default function StoreScreen() {
           )}
         </View>
         <Text style={styles.storeName}>{storeName}</Text>
-        <Text style={styles.since}>Vendedor de confianza desde {sinceYear}</Text>
+        {sinceYear ? (
+          <Text style={styles.since}>Vendedor de confianza desde {sinceYear}</Text>
+        ) : null}
 
         {/* Rating display */}
         <StarRating
@@ -379,10 +380,25 @@ export default function StoreScreen() {
         </View>
       )}
 
+      {/* ── Seller catalogs button ──────────────────────── */}
+      <View style={styles.section}>
+        <TouchableOpacity
+          style={styles.sellerCatalogsBtn}
+          onPress={() => router.push(`/store-catalogs/${store._id}` as never)}
+          activeOpacity={0.8}
+        >
+          <View style={[styles.contactIcon, { backgroundColor: Colors.primaryMid }]}>
+            <Ionicons name="albums-outline" size={18} color="#fff" />
+          </View>
+          <Text style={styles.sellerCatalogsBtnText}>Ver catálogos del vendedor</Text>
+          <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+        </TouchableOpacity>
+      </View>
+
       {/* ── Catalog section ─────────────────────────────── */}
       <View style={styles.catalogHeader}>
         <View>
-          <Text style={styles.catalogTitle}>Catálogo</Text>
+          <Text style={styles.catalogTitle}>Productos</Text>
           {!productsLoading && (
             <Text style={styles.catalogCount}>
               {total} {total === 1 ? 'producto' : 'productos'}
@@ -397,7 +413,7 @@ export default function StoreScreen() {
         <Ionicons name="search-outline" size={15} color={Colors.textLight} />
         <TextInput
           style={styles.searchInput}
-          placeholder="Buscar en este catálogo..."
+          placeholder="Buscar productos..."
           placeholderTextColor={Colors.textLight}
           value={searchInput}
           onChangeText={setSearchInput}
@@ -566,65 +582,12 @@ export default function StoreScreen() {
         showsVerticalScrollIndicator={false}
       />
 
-      {/* Report modal */}
-      <Modal
+      <ReportModal
         visible={reportVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => { setReportVisible(false); setReportReason(null); setReportDescription(''); }}
-      >
-        <View style={styles.reportOverlay}>
-          <View style={styles.reportSheet}>
-            <View style={styles.reportHandle} />
-            <Text style={styles.reportTitle}>Reportar tienda</Text>
-            <Text style={styles.reportSubtitle}>¿Por qué reportas esta tienda?</Text>
-            {REPORT_REASONS.map(r => (
-              <TouchableOpacity
-                key={r.value}
-                style={styles.reportOption}
-                onPress={() => setReportReason(r.value)}
-                activeOpacity={0.75}
-              >
-                <View style={[styles.reportRadio, reportReason === r.value && styles.reportRadioActive]}>
-                  {reportReason === r.value ? <View style={styles.reportRadioDot} /> : null}
-                </View>
-                <Text style={[styles.reportOptionText, reportReason === r.value && styles.reportOptionTextActive]}>
-                  {r.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-            <TextInput
-              style={styles.reportInput}
-              placeholder="Detalles adicionales (opcional)"
-              placeholderTextColor={Colors.textLight}
-              value={reportDescription}
-              onChangeText={setReportDescription}
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
-            />
-            <View style={styles.reportBtnRow}>
-              <TouchableOpacity
-                style={styles.reportCancelBtn}
-                onPress={() => { setReportVisible(false); setReportReason(null); setReportDescription(''); }}
-              >
-                <Text style={styles.reportCancelText}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.reportSubmitBtn, (!reportReason || submittingReport) && { opacity: 0.5 }]}
-                onPress={handleReport}
-                disabled={!reportReason || submittingReport}
-              >
-                {submittingReport ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={styles.reportSubmitText}>Enviar</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+        title="Reportar tienda"
+        onClose={() => setReportVisible(false)}
+        onSubmit={handleReport}
+      />
     </View>
   );
 }
@@ -787,6 +750,25 @@ const styles = StyleSheet.create({
     color: Colors.primaryDark,
   },
 
+  // ── Seller catalogs button ──────────────────────────────────
+  sellerCatalogsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.divider,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  sellerCatalogsBtnText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+
   // ── Catalog header + filters ─────────────────────────────────
   catalogHeader: {
     flexDirection: 'row',
@@ -901,59 +883,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingMore: { marginVertical: 16 },
-
-  // ── Report modal ─────────────────────────────────────────────
-  reportOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  reportSheet: {
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
-    paddingBottom: 40,
-    gap: 12,
-  },
-  reportHandle: {
-    width: 40, height: 4, borderRadius: 2,
-    backgroundColor: Colors.border, alignSelf: 'center', marginBottom: 4,
-  },
-  reportTitle: { fontSize: 17, fontWeight: '800', color: Colors.textPrimary, textAlign: 'center' },
-  reportSubtitle: { fontSize: 13, color: Colors.textSecondary, textAlign: 'center' },
-  reportOption: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 11, paddingHorizontal: 4,
-    borderBottomWidth: 1, borderBottomColor: Colors.divider,
-  },
-  reportRadio: {
-    width: 20, height: 20, borderRadius: 10,
-    borderWidth: 2, borderColor: Colors.border,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  reportRadioActive: { borderColor: Colors.primaryMid },
-  reportRadioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.primaryMid },
-  reportOptionText: { flex: 1, fontSize: 14, color: Colors.textPrimary },
-  reportOptionTextActive: { fontWeight: '700', color: Colors.primaryMid },
-  reportInput: {
-    height: 80, backgroundColor: Colors.background, borderRadius: 12,
-    borderWidth: 1.5, borderColor: Colors.border,
-    paddingHorizontal: 12, paddingTop: 10,
-    fontSize: 14, color: Colors.textPrimary,
-  },
-  reportBtnRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
-  reportCancelBtn: {
-    flex: 1, height: 48, borderRadius: 12,
-    borderWidth: 1.5, borderColor: Colors.border,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  reportCancelText: { fontSize: 15, fontWeight: '600', color: Colors.textSecondary },
-  reportSubmitBtn: {
-    flex: 1, height: 48, borderRadius: 12,
-    backgroundColor: '#E53935', alignItems: 'center', justifyContent: 'center',
-  },
-  reportSubmitText: { fontSize: 15, fontWeight: '700', color: '#fff' },
 
   // ── Error ────────────────────────────────────────────────────
   errorContainer: {

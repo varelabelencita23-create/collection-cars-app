@@ -113,7 +113,7 @@ function BrandFormModal({
           <View style={{ width: 34 }} />
         </View>
 
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView
             contentContainerStyle={[form.scroll, { paddingBottom: insets.bottom + 24 }]}
             keyboardShouldPersistTaps="handled"

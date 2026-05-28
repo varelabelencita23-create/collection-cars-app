@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
 import { authService } from '../../src/services/auth.service';
+import { extractApiError } from '../../src/utils/extractApiError';
 
 const { width } = Dimensions.get('window');
 
@@ -45,8 +46,9 @@ export default function ForgotPasswordScreen() {
     try {
       await authService.forgotPassword(email.trim().toLowerCase());
       setSent(true);
-    } catch {
-      setServerError('No se pudo enviar el correo. Intenta de nuevo.');
+    } catch (err) {
+      console.error('[forgot-password] send failed:', err);
+      setServerError(extractApiError(err));
     } finally {
       setIsLoading(false);
     }

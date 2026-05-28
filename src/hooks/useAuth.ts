@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { useAuthStore } from '../store/authStore';
+import { useOnboardingStore } from '../store/onboardingStore';
 import { authService, AuthResponse, LoginPayload, RegisterPayload } from '../services/auth.service';
 import { usersService } from '../services/users.service';
 import { clearPersistedCache } from '../lib/queryClient';
@@ -14,7 +15,7 @@ import { Config } from '../constants/config';
  *
  * Errors are swallowed intentionally — a failed hydration must not block navigation.
  */
-async function hydrateUserProfile(updateUser: (partial: Partial<import('../store/authStore').User>) => void) {
+export async function hydrateUserProfile(updateUser: (partial: Partial<import('../store/authStore').User>) => void) {
   try {
     const fullUser = await authService.me();
     updateUser(fullUser);
@@ -135,6 +136,7 @@ export function useAuth() {
     const { refreshToken } = useAuthStore.getState();
     try { await authService.logout(refreshToken); } catch {}
     clearPersistedCache();
+    useOnboardingStore.getState().reset();
     storeLogout();
     router.replace('/(auth)/welcome');
   };
@@ -154,7 +156,16 @@ export function useAuth() {
   };
 }
 
-function redirectByRole(role: string) {
+export function redirectByRole(role: string) {
+  if (role === 'admin' || role === 'seller') {
+    const { user } = useAuthStore.getState();
+    const userId = user?.id ?? '';
+    const { hasShownThisSession } = useOnboardingStore.getState();
+    if (!hasShownThisSession(userId)) {
+      router.replace('/onboarding' as any);
+      return;
+    }
+  }
   if (role === 'seller') router.replace('/(seller)/home');
   else if (role === 'admin') router.replace('/(admin)/home');
   else router.replace('/(buyer)/home');

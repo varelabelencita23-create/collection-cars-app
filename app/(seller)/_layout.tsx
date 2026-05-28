@@ -17,11 +17,13 @@ function TabIcon({
 }) {
   return (
     <View style={tabItemStyles.wrap}>
-      <Ionicons
-        name={focused ? name : outline}
-        size={24}
-        color={focused ? Colors.accent : 'rgba(255,255,255,0.42)'}
-      />
+      <View style={[tabItemStyles.iconWrap, focused && tabItemStyles.iconWrapFocused]}>
+        <Ionicons
+          name={focused ? name : outline}
+          size={24}
+          color={focused ? Colors.accent : 'rgba(255,255,255,0.42)'}
+        />
+      </View>
       {focused && <View style={tabItemStyles.indicator} />}
     </View>
   );
@@ -32,9 +34,19 @@ const tabItemStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
   },
+  iconWrap: {
+    width: 40,
+    height: 32,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconWrapFocused: {
+    backgroundColor: 'rgba(255,255,255,0.13)',
+  },
   indicator: {
-    width: 22,
-    height: 3,
+    width: 20,
+    height: 2.5,
     borderRadius: 1.5,
     backgroundColor: Colors.accent,
   },
@@ -114,6 +126,15 @@ export default function SellerLayout() {
           tabBarLabel: 'Productos',
           tabBarIcon: ({ focused }) => (
             <TabIcon name="grid" outline="grid-outline" focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="catalogs"
+        options={{
+          tabBarLabel: 'Catálogos',
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="albums" outline="albums-outline" focused={focused} />
           ),
         }}
       />

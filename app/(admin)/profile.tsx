@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -15,7 +15,7 @@ import {
   ActivityIndicator,
   Image,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,6 +31,7 @@ import { StoreEditModal } from '../../src/components/store/StoreEditModal';
 import { useContext } from 'react';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { formatMemberSince } from '../../src/utils/formatDate';
+import { useAuth, hydrateUserProfile } from '../../src/hooks/useAuth';
 
 const { width } = Dimensions.get('window');
 const ADMIN_BG = Colors.tabBarBg;
@@ -71,7 +72,8 @@ function AdminActionBtn({
 
 export default function AdminProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, logout, updateUser } = useAuthStore();
+  const { user, updateUser } = useAuthStore();
+  const { logout } = useAuth();
   const [productCount, setProductCount] = useState<number | string>('…');
   const { count: favCount } = useContext(FavoritesContext);
 
@@ -159,12 +161,14 @@ export default function AdminProfileScreen() {
     }
   };
 
-  useEffect(() => {
+  useEffect(() => { hydrateUserProfile(updateUser); }, []);
+
+  useFocusEffect(useCallback(() => {
     productsService
       .getMine()
       .then(res => setProductCount(res.total ?? res.products?.length ?? 0))
       .catch(() => setProductCount('—'));
-  }, []);
+  }, []));
 
   const handleLogout = () => {
     Alert.alert(
@@ -172,14 +176,7 @@ export default function AdminProfileScreen() {
       '¿Estás seguro de que quieres cerrar sesión?',
       [
         { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Cerrar sesión',
-          style: 'destructive',
-          onPress: () => {
-            logout();
-            router.replace('/(auth)/welcome');
-          },
-        },
+        { text: 'Cerrar sesión', style: 'destructive', onPress: logout },
       ],
     );
   };
@@ -203,7 +200,7 @@ export default function AdminProfileScreen() {
 
       {/* Personal profile edit modal */}
       <Modal visible={editVisible} animationType="slide" transparent onRequestClose={() => setEditVisible(false)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <ImagePickerSheet
             visible={showPickerSheet}
             title="Foto de perfil"
@@ -211,7 +208,7 @@ export default function AdminProfileScreen() {
             onCamera={handlePickCamera}
             onClose={() => setShowPickerSheet(false)}
           />
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalSheet}>
+          <View style={styles.modalSheet}>
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>Editar perfil</Text>
 
@@ -275,8 +272,8 @@ export default function AdminProfileScreen() {
                 )}
               </TouchableOpacity>
             </View>
-          </KeyboardAvoidingView>
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <View style={styles.header}>
@@ -291,7 +288,7 @@ export default function AdminProfileScreen() {
         <View style={styles.homeBtn} />
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 90 }]}
           showsVerticalScrollIndicator={false}
@@ -365,17 +362,25 @@ export default function AdminProfileScreen() {
             </View>
             <Ionicons name="pencil-outline" size={18} color={ADMIN_ACCENT} />
           </TouchableOpacity>
-          {user?.storeInfo?.storeName ? (
+          <View style={styles.storeQuickActions}>
             <TouchableOpacity
-              style={styles.verTiendaBtn}
+              style={styles.storeQuickBtn}
               onPress={() => router.push(`/store/${user?.id}` as any)}
               activeOpacity={0.8}
             >
-              <Ionicons name="eye-outline" size={16} color={ADMIN_BG} />
-              <Text style={styles.verTiendaBtnText}>Ver tienda pública</Text>
-              <Ionicons name="chevron-forward" size={16} color={ADMIN_ACCENT} />
+              <Ionicons name="eye-outline" size={15} color={ADMIN_BG} />
+              <Text style={styles.storeQuickBtnText}>Ver tienda</Text>
             </TouchableOpacity>
-          ) : null}
+            <View style={styles.storeQuickDivider} />
+            <TouchableOpacity
+              style={styles.storeQuickBtn}
+              onPress={() => router.push(`/store-catalogs/${user?.id}` as any)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="albums-outline" size={15} color={ADMIN_BG} />
+              <Text style={styles.storeQuickBtnText}>Ver catálogos</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Cuenta */}
           <Text style={styles.sectionTitle}>Cuenta</Text>
@@ -618,18 +623,24 @@ const styles = StyleSheet.create({
   tiendaLabel: { fontSize: 11, color: Colors.textSecondary, fontWeight: '600' },
   tiendaName: { fontSize: 16, fontWeight: '800', color: Colors.textPrimary, marginTop: 2 },
   tiendaSub: { fontSize: 11, color: Colors.textSecondary, marginTop: 2 },
-  verTiendaBtn: {
+  storeQuickActions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
     backgroundColor: Colors.surface,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    overflow: 'hidden',
   },
-  verTiendaBtnText: { flex: 1, fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  storeQuickBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 13,
+  },
+  storeQuickDivider: { width: 1, backgroundColor: Colors.border },
+  storeQuickBtnText: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
 
   adminPanel: {
     backgroundColor: Colors.surface,

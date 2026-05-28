@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   StatusBar,
+  Modal,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -78,6 +79,7 @@ export default function AdminUsersScreen() {
   const [sellers, setSellers] = useState<AdminSeller[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [actionSheetSeller, setActionSheetSeller] = useState<AdminSeller | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -103,33 +105,10 @@ export default function AdminUsersScreen() {
     load();
   };
 
+  const closeActionSheet = () => setActionSheetSeller(null);
+
   const handleAction = (seller: AdminSeller) => {
-    const isActive = seller.isActive;
-    const isPaused = !isActive && seller.sellerStatus === 'paused';
-    const isSuspended = !isActive && seller.sellerStatus !== 'paused';
-    const storeName = seller.storeInfo?.storeName ?? seller.name;
-
-    const actions: Array<{ text: string; style?: 'default' | 'cancel' | 'destructive'; onPress?: () => void }> = [];
-
-    if (isActive) {
-      actions.push({ text: 'Pausar tienda', onPress: () => confirmPause(seller) });
-      actions.push({ text: 'Suspender vendedor', style: 'destructive', onPress: () => confirmSuspend(seller) });
-    } else if (isPaused) {
-      actions.push({ text: 'Reactivar tienda', onPress: () => confirmReactivate(seller) });
-      actions.push({ text: 'Suspender vendedor', style: 'destructive', onPress: () => confirmSuspend(seller) });
-    } else if (isSuspended) {
-      actions.push({ text: 'Reactivar vendedor', onPress: () => confirmSuspend(seller) });
-    }
-
-    actions.push({
-      text: 'Degradar a comprador',
-      style: 'destructive',
-      onPress: () => confirmDegrade(seller),
-    });
-
-    actions.push({ text: 'Cancelar', style: 'cancel' });
-
-    Alert.alert(`Acciones: ${storeName}`, 'Selecciona una acción para este vendedor.', actions);
+    setActionSheetSeller(seller);
   };
 
   const confirmSuspend = (seller: AdminSeller) => {
@@ -233,12 +212,140 @@ export default function AdminUsersScreen() {
   const suspendedSellers = sellers.filter(s => !s.isActive && s.sellerStatus !== 'paused');
   const sorted = [...activeSellers, ...pausedSellers, ...suspendedSellers];
 
+  // ── Derived values for the action sheet ─────────────────────────────────────
+  const as = actionSheetSeller;
+  const asIsActive = as?.isActive ?? false;
+  const asIsPaused = !asIsActive && as?.sellerStatus === 'paused';
+  const asIsSuspended = !asIsActive && as?.sellerStatus !== 'paused';
+  const asStoreName = as?.storeInfo?.storeName ?? as?.name ?? '';
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={ADMIN_BG} barStyle="light-content" />
 
+      {/* ── Action bottom sheet ─────────────────────────────────────────────── */}
+      <Modal
+        visible={!!as}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={closeActionSheet}
+      >
+        {/* Backdrop — tap to cancel */}
+        <TouchableOpacity
+          style={sh.backdrop}
+          activeOpacity={1}
+          onPress={closeActionSheet}
+        />
+
+        <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+          {/* Handle */}
+          <View style={sh.handle} />
+
+          {/* Title */}
+          <Text style={sh.title} numberOfLines={1}>{asStoreName}</Text>
+          <Text style={sh.subtitle}>Seleccioná una acción</Text>
+
+          <View style={sh.divider} />
+
+          {/* Contextual actions */}
+          {asIsActive && (
+            <>
+              <TouchableOpacity
+                style={sh.actionRow}
+                onPress={() => { closeActionSheet(); confirmPause(as!); }}
+                activeOpacity={0.75}
+              >
+                <View style={[sh.actionIcon, { backgroundColor: '#FFF3E0' }]}>
+                  <Ionicons name="pause-circle-outline" size={20} color={PAUSED_COLOR} />
+                </View>
+                <Text style={[sh.actionText, { color: PAUSED_COLOR }]}>Pausar tienda</Text>
+                <Ionicons name="chevron-forward" size={16} color={PAUSED_COLOR} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={sh.actionRow}
+                onPress={() => { closeActionSheet(); confirmSuspend(as!); }}
+                activeOpacity={0.75}
+              >
+                <View style={[sh.actionIcon, { backgroundColor: '#FFEBEE' }]}>
+                  <Ionicons name="ban-outline" size={20} color={SUSPENDED_COLOR} />
+                </View>
+                <Text style={[sh.actionText, { color: SUSPENDED_COLOR }]}>Suspender vendedor</Text>
+                <Ionicons name="chevron-forward" size={16} color={SUSPENDED_COLOR} />
+              </TouchableOpacity>
+            </>
+          )}
+
+          {asIsPaused && (
+            <>
+              <TouchableOpacity
+                style={sh.actionRow}
+                onPress={() => { closeActionSheet(); confirmReactivate(as!); }}
+                activeOpacity={0.75}
+              >
+                <View style={[sh.actionIcon, { backgroundColor: '#E8F5E9' }]}>
+                  <Ionicons name="play-circle-outline" size={20} color={ACTIVE_COLOR} />
+                </View>
+                <Text style={[sh.actionText, { color: ACTIVE_COLOR }]}>Reactivar tienda</Text>
+                <Ionicons name="chevron-forward" size={16} color={ACTIVE_COLOR} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={sh.actionRow}
+                onPress={() => { closeActionSheet(); confirmSuspend(as!); }}
+                activeOpacity={0.75}
+              >
+                <View style={[sh.actionIcon, { backgroundColor: '#FFEBEE' }]}>
+                  <Ionicons name="ban-outline" size={20} color={SUSPENDED_COLOR} />
+                </View>
+                <Text style={[sh.actionText, { color: SUSPENDED_COLOR }]}>Suspender vendedor</Text>
+                <Ionicons name="chevron-forward" size={16} color={SUSPENDED_COLOR} />
+              </TouchableOpacity>
+            </>
+          )}
+
+          {asIsSuspended && (
+            <TouchableOpacity
+              style={sh.actionRow}
+              onPress={() => { closeActionSheet(); confirmSuspend(as!); }}
+              activeOpacity={0.75}
+            >
+              <View style={[sh.actionIcon, { backgroundColor: '#E8F5E9' }]}>
+                <Ionicons name="checkmark-circle-outline" size={20} color={ACTIVE_COLOR} />
+              </View>
+              <Text style={[sh.actionText, { color: ACTIVE_COLOR }]}>Reactivar vendedor</Text>
+              <Ionicons name="chevron-forward" size={16} color={ACTIVE_COLOR} />
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            style={[sh.actionRow, sh.actionRowDestructive]}
+            onPress={() => { closeActionSheet(); confirmDegrade(as!); }}
+            activeOpacity={0.75}
+          >
+            <View style={[sh.actionIcon, { backgroundColor: '#FFEBEE' }]}>
+              <Ionicons name="person-remove-outline" size={20} color={SUSPENDED_COLOR} />
+            </View>
+            <Text style={[sh.actionText, { color: SUSPENDED_COLOR }]}>Degradar a comprador</Text>
+            <Ionicons name="chevron-forward" size={16} color={SUSPENDED_COLOR} />
+          </TouchableOpacity>
+
+          <View style={sh.divider} />
+
+          {/* Cancelar — siempre visible, prominente */}
+          <TouchableOpacity
+            style={sh.cancelBtn}
+            onPress={closeActionSheet}
+            activeOpacity={0.8}
+          >
+            <Text style={sh.cancelText}>Cancelar</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
+
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+        <TouchableOpacity onPress={() => router.navigate('/(admin)/profile' as any)} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Gestión de Vendedores</Text>
@@ -383,5 +490,88 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 20,
     paddingBottom: 12,
+  },
+});
+
+// ── Action bottom sheet styles ────────────────────────────────────────────────
+const sh = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  sheet: {
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderColor: Colors.border,
+    gap: 2,
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.border,
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.textPrimary,
+    textAlign: 'center',
+    paddingHorizontal: 8,
+  },
+  subtitle: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 2,
+    marginBottom: 4,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Colors.divider,
+    marginVertical: 8,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+  },
+  actionRowDestructive: {
+    marginTop: 2,
+  },
+  actionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  cancelBtn: {
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.background,
+    marginTop: 4,
+  },
+  cancelText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.textSecondary,
   },
 });

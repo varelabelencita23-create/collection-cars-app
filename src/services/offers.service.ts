@@ -33,7 +33,8 @@ export const offersService = {
       const params = type ? { type } : {};
       const { data } = await api.get<{ promotions: Promotion[] }>('/promotions/admin/all', { params });
       return data.promotions ?? [];
-    } catch {
+    } catch (err) {
+      console.error('[offers] getAllAdmin failed:', err);
       return [];
     }
   },

@@ -43,4 +43,8 @@ export const reportsService = {
     const { data } = await api.patch<{ report: Report }>(`/reports/${id}/status`, { status });
     return data.report;
   },
+
+  delete: async (id: string): Promise<void> => {
+    await api.delete(`/reports/${id}`);
+  },
 };

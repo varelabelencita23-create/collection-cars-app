@@ -16,4 +16,8 @@ export const suggestionsService = {
     const { data } = await api.get<{ suggestions: Suggestion[] }>('/suggestions');
     return data.suggestions ?? [];
   },
+
+  delete: async (id: string): Promise<void> => {
+    await api.delete(`/suggestions/${id}`);
+  },
 };

@@ -19,6 +19,7 @@ import { Colors } from '../../constants/colors';
 import { ImagePickerSheet } from '../ui/ImagePickerSheet';
 import { storesService, StoreInfo } from '../../services/stores.service';
 import type { UserStoreInfo } from '../../store/authStore';
+import { extractApiError } from '../../utils/extractApiError';
 
 interface Props {
   initialData?: UserStoreInfo | null;
@@ -79,8 +80,9 @@ export function StoreEditModal({ initialData, onClose, onSaved }: Props) {
       });
       onSaved(updated);
       onClose();
-    } catch {
-      setError('No se pudo guardar. Intenta de nuevo.');
+    } catch (err) {
+      console.error('[StoreEditModal] save failed:', err);
+      setError(extractApiError(err));
     } finally {
       setSaving(false);
     }

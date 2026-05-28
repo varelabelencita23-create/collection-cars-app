@@ -23,6 +23,7 @@ import { Colors } from '../../src/constants/colors';
 import { LoadingSpinner } from '../../src/components/ui/LoadingSpinner';
 import { sellerService } from '../../src/services/seller.service';
 import { usersService } from '../../src/services/users.service';
+import { extractApiError } from '../../src/utils/extractApiError';
 import { formatDateES } from '../../src/utils/formatDate';
 import { useFocusEffect, router } from 'expo-router';
 
@@ -187,8 +188,9 @@ function DetailModal({
               queryClient.invalidateQueries({ queryKey: ['sellerRequests'] });
               onApproved(item._id);
               onClose();
-            } catch {
-              Alert.alert('Error', 'No se pudo aprobar la solicitud.');
+            } catch (err) {
+              console.error('[AdminRequests] approve from modal failed:', err);
+              Alert.alert('No se pudo aprobar la solicitud', extractApiError(err));
             } finally {
               setActing(false);
             }
@@ -205,8 +207,9 @@ function DetailModal({
       queryClient.invalidateQueries({ queryKey: ['sellerRequests'] });
       onRejected(item._id);
       onClose();
-    } catch {
-      Alert.alert('Error', 'No se pudo rechazar la solicitud.');
+    } catch (err) {
+      console.error('[AdminRequests] reject from modal failed:', err);
+      Alert.alert('No se pudo rechazar la solicitud', extractApiError(err));
     } finally {
       setActing(false);
     }
@@ -295,7 +298,7 @@ function DetailModal({
 
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
         >
           <ScrollView
             contentContainerStyle={[det.scroll, { paddingBottom: insets.bottom + 130 }]}
@@ -888,8 +891,9 @@ export default function AdminRequestsScreen() {
     try {
       const data = await sellerService.getRequests();
       setRequests(Array.isArray(data) ? data : []);
-    } catch {
-      Alert.alert('Error', 'No se pudieron cargar las solicitudes.');
+    } catch (err) {
+      console.error('[AdminRequests] load failed:', err);
+      Alert.alert('No se pudieron cargar las solicitudes', extractApiError(err));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -914,8 +918,9 @@ export default function AdminRequestsScreen() {
               setRequests(prev =>
                 prev.map(r => r._id === item._id ? { ...r, status: 'approved' } : r),
               );
-            } catch {
-              Alert.alert('Error', 'No se pudo aprobar la solicitud.');
+            } catch (err) {
+              console.error('[AdminRequests] inline approve failed:', err);
+              Alert.alert('No se pudo aprobar la solicitud', extractApiError(err));
             } finally {
               setActingId(null);
             }
@@ -942,8 +947,9 @@ export default function AdminRequestsScreen() {
               setRequests(prev =>
                 prev.map(r => r._id === item._id ? { ...r, status: 'rejected' } : r),
               );
-            } catch {
-              Alert.alert('Error', 'No se pudo rechazar la solicitud.');
+            } catch (err) {
+              console.error('[AdminRequests] inline reject failed:', err);
+              Alert.alert('No se pudo rechazar la solicitud', extractApiError(err));
             } finally {
               setActingId(null);
             }

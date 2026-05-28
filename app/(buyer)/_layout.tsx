@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
 import { FavoritesContext } from '../../src/context/FavoritesContext';
 import { useAuthStore } from '../../src/store/authStore';
+import { useSellerApprovalSync } from '../../src/hooks/useSellerApprovalSync';
 
 export { FavoritesContext };
 
@@ -20,11 +21,13 @@ function TabIcon({
 }) {
   return (
     <View style={tabItemStyles.wrap}>
-      <Ionicons
-        name={focused ? name : outlineName}
-        size={24}
-        color={focused ? Colors.white : 'rgba(255,255,255,0.42)'}
-      />
+      <View style={[tabItemStyles.iconWrap, focused && tabItemStyles.iconWrapFocused]}>
+        <Ionicons
+          name={focused ? name : outlineName}
+          size={24}
+          color={focused ? Colors.white : 'rgba(255,255,255,0.42)'}
+        />
+      </View>
       {focused && <View style={tabItemStyles.indicator} />}
     </View>
   );
@@ -34,7 +37,7 @@ function FavIcon({ focused }: { focused: boolean }) {
   const { count } = useContext(FavoritesContext);
   return (
     <View style={tabItemStyles.wrap}>
-      <View>
+      <View style={[tabItemStyles.iconWrap, focused && tabItemStyles.iconWrapFocused]}>
         <Ionicons
           name={focused ? 'heart' : 'heart-outline'}
           size={24}
@@ -56,9 +59,19 @@ const tabItemStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 3,
   },
+  iconWrap: {
+    width: 40,
+    height: 32,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconWrapFocused: {
+    backgroundColor: 'rgba(255,255,255,0.13)',
+  },
   indicator: {
-    width: 22,
-    height: 3,
+    width: 20,
+    height: 2.5,
     borderRadius: 1.5,
     backgroundColor: Colors.accent,
   },
@@ -88,12 +101,17 @@ export default function BuyerLayout() {
   const insets = useSafeAreaInsets();
   const { isAuthenticated, user, _hasHydrated } = useAuthStore();
 
+  // Polls /auth/me while the user's seller request is pending so that
+  // admin approval is reflected in the store without requiring re-login.
+  useSellerApprovalSync();
+
   useEffect(() => {
     if (!_hasHydrated) return;
     if (!isAuthenticated || !user) {
       router.replace('/(auth)/welcome');
     } else if (user.role === 'seller') {
-      router.replace('/(seller)/home');
+      // Buyer approved as seller: always show seller onboarding (role change).
+      router.replace('/onboarding' as any);
     } else if (user.role === 'admin') {
       router.replace('/(admin)/home');
     }

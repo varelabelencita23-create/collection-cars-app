@@ -27,6 +27,7 @@ import CountryPicker, { Country, CountryCode } from 'react-native-country-picker
 import { useAuth } from '../../src/hooks/useAuth';
 import { Colors } from '../../src/constants/colors';
 import { Config } from '../../src/constants/config';
+import { validateEmail } from '../../src/utils/validateEmail';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -152,8 +153,8 @@ export default function LoginScreen() {
 
   const validateLogin = (): boolean => {
     const errs: Record<string, string> = {};
-    if (!loginEmail.trim()) errs.email = 'El correo es requerido';
-    else if (!/\S+@\S+\.\S+/.test(loginEmail)) errs.email = 'Correo inválido';
+    const emailResult = validateEmail(loginEmail.trim());
+    if (!emailResult.valid) errs.email = emailResult.error!;
     if (!loginPassword) errs.password = 'La contraseña es requerida';
     setLoginErrors(errs);
     return Object.keys(errs).length === 0;
@@ -162,8 +163,8 @@ export default function LoginScreen() {
   const validateRegister = (): boolean => {
     const errs: Record<string, string> = {};
     if (!regName.trim()) errs.name = 'El nombre es requerido';
-    if (!regEmail.trim()) errs.email = 'El correo es requerido';
-    else if (!/\S+@\S+\.\S+/.test(regEmail)) errs.email = 'Correo inválido';
+    const emailResult = validateEmail(regEmail.trim(), { checkTypos: true });
+    if (!emailResult.valid) errs.email = emailResult.error!;
     if (!regPassword) errs.password = 'La contraseña es requerida';
     else if (regPassword.length < 6) errs.password = 'Mínimo 6 caracteres';
     if (regPassword !== regConfirm) errs.confirm = 'Las contraseñas no coinciden';
@@ -212,7 +213,7 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior="padding"
     >
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>

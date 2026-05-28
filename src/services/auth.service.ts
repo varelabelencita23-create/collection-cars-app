@@ -62,7 +62,10 @@ export const authService = {
         { refreshToken: refreshToken ?? undefined },
         { headers: { 'Content-Type': 'application/json' } }
       );
-    } catch {}
+    } catch (err) {
+      // Best-effort: proceed with local logout even if the server call fails.
+      console.warn('[auth] server-side logout failed:', err);
+    }
   },
 
   me: async (): Promise<User> => {

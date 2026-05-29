@@ -105,7 +105,7 @@ function EditProductModal({
     : raw.brand?.name ?? (typeof raw.brand === 'string' ? raw.brand : 'Selecciona una marca');
 
   const handleSubmit = async () => {
-    if (!title.trim()) { setError('El título personalizado es obligatorio.'); return; }
+    if (!title.trim()) { setError('El modelo es obligatorio.'); return; }
     const numPrice = parseFloat(priceStr);
     if (isNaN(numPrice) || numPrice <= 0) { setError('Ingresa un precio válido.'); return; }
     setError(null);
@@ -179,27 +179,33 @@ function EditProductModal({
             ) : null}
 
             <View style={em.fieldGroup}>
-              <Text style={em.label}>Título personalizado *</Text>
+              <Text style={em.label}>Modelo *</Text>
               <TextInput
                 style={em.input}
                 value={title}
                 onChangeText={setTitle}
-                placeholder="ej. Ferrari F40 rojo escala 1:18, edición especial..."
+                placeholder="Ej. Ferrari F40, Mustang GTD, Skyline GT-R..."
                 placeholderTextColor={Colors.textLight}
                 editable={!saving}
               />
+              <Text style={em.fieldHint}>
+                Ej. Ferrari F40, Ford Mustang GTD, Nissan Skyline GT-R 33, etc.
+              </Text>
             </View>
 
             <View style={em.fieldGroup}>
-              <Text style={em.label}>Fabricante (opcional)</Text>
+              <Text style={em.label}>Marca</Text>
               <TextInput
                 style={em.input}
                 value={model}
                 onChangeText={setModel}
-                placeholder="Matchbox, Bburago, Hot Wheels etc."
+                placeholder="Ej. Hot Wheels, Matchbox, Bburago..."
                 placeholderTextColor={Colors.textLight}
                 editable={!saving}
               />
+              <Text style={em.fieldHint}>
+                Ej. Hot Wheels, Matchbox, Bburago, etc.
+              </Text>
             </View>
 
             <View style={em.fieldGroup}>
@@ -300,6 +306,9 @@ function EditProductModal({
                 <Text style={em.pickerText}>{currentBrandLabel}</Text>
                 <Ionicons name="chevron-down" size={18} color={Colors.textLight} />
               </TouchableOpacity>
+              <Text style={em.fieldHint}>
+                Ej. Hot Wheels, Matchbox, Bburago, etc.
+              </Text>
             </View>
 
             <TouchableOpacity
@@ -421,6 +430,7 @@ const em = StyleSheet.create({
   errorText: { flex: 1, fontSize: 13, color: Colors.error },
   fieldGroup: { gap: 6 },
   label: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  fieldHint: { fontSize: 11, color: Colors.textLight, lineHeight: 16 },
   input: {
     height: 50,
     backgroundColor: Colors.surface,

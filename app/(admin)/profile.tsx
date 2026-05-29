@@ -404,6 +404,13 @@ export default function AdminProfileScreen() {
           <Text style={styles.sectionTitle}>Panel de Administración</Text>
           <View style={styles.adminPanel}>
             <AdminActionBtn
+              icon="bar-chart-outline"
+              label="Estadísticas"
+              subtitle="Resumen general de la plataforma"
+              onPress={() => router.push('/(admin)/stats' as any)}
+            />
+            <View style={styles.panelDivider} />
+            <AdminActionBtn
               icon="document-text-outline"
               label="Solicitudes de vendedor"
               subtitle="Revisa y gestiona solicitudes pendientes"

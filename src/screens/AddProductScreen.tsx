@@ -126,7 +126,7 @@ export default function AddProductScreen() {
 
   const validate = (): string | null => {
     if (photos.length === 0) return 'Agrega al menos una foto del producto.';
-    if (!name.trim()) return 'El título personalizado es obligatorio.';
+    if (!name.trim()) return 'El modelo es obligatorio.';
     if (!description.trim()) return 'La descripción es obligatoria.';
     if (!price.trim() || isNaN(Number(price)) || Number(price) <= 0)
       return 'Ingresa un precio válido mayor a 0.';
@@ -260,29 +260,35 @@ export default function AddProductScreen() {
         ) : null}
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Título personalizado *</Text>
+          <Text style={styles.label}>Modelo *</Text>
           <TextInput
             style={inputStyle('name')}
-            placeholder="ej. Ferrari F40 rojo escala 1:18, Civic Type R edición especial..."
+            placeholder="Ej. Ferrari F40, Mustang GTD, Skyline GT-R..."
             placeholderTextColor={Colors.textLight}
             value={name}
             onChangeText={setName}
             onFocus={() => setFocused('name')}
             onBlur={() => setFocused(null)}
           />
+          <Text style={styles.fieldHint}>
+            Ej. Ferrari F40, Ford Mustang GTD, Nissan Skyline GT-R 33, etc.
+          </Text>
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Fabricante (opcional)</Text>
+          <Text style={styles.label}>Marca</Text>
           <TextInput
             style={inputStyle('model')}
-            placeholder="Matchbox, Bburago, Hot Wheels etc."
+            placeholder="Ej. Hot Wheels, Matchbox, Bburago..."
             placeholderTextColor={Colors.textLight}
             value={model}
             onChangeText={setModel}
             onFocus={() => setFocused('model')}
             onBlur={() => setFocused(null)}
           />
+          <Text style={styles.fieldHint}>
+            Ej. Hot Wheels, Matchbox, Bburago, etc.
+          </Text>
         </View>
 
         <View style={styles.fieldGroup}>
@@ -350,6 +356,9 @@ export default function AddProductScreen() {
               </>
             )}
           </TouchableOpacity>
+          <Text style={styles.fieldHint}>
+            Ej. Hot Wheels, Matchbox, Bburago, etc.
+          </Text>
         </View>
 
         <Animated.View style={{ transform: [{ scale: submitScale }] }}>
@@ -528,6 +537,7 @@ const styles = StyleSheet.create({
   errorText: { flex: 1, fontSize: 13, color: Colors.error },
   fieldGroup: { gap: 6 },
   label: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  fieldHint: { fontSize: 11, color: Colors.textLight, lineHeight: 16 },
   input: {
     height: 50,
     backgroundColor: Colors.surface,

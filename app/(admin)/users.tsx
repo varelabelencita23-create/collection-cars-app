@@ -16,7 +16,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Colors } from '../../src/constants/colors';
-import { usersService, AdminSeller } from '../../src/services/users.service';
+import { usersService, AdminSeller, AdminUser } from '../../src/services/users.service';
+
+type UserListItem =
+  | { kind: 'seller'; data: AdminSeller }
+  | { kind: 'admin'; data: AdminUser };
 
 const ADMIN_BG = Colors.tabBarBg;
 const ADMIN_ACCENT = Colors.accent;
@@ -74,19 +78,43 @@ function SellerCard({
   );
 }
 
+function AdminUserCard({ admin }: { admin: AdminUser }) {
+  const initials = getInitials(admin.name);
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardAvatar}>
+        <Text style={styles.cardAvatarText}>{initials}</Text>
+      </View>
+      <View style={styles.cardContent}>
+        <Text style={styles.cardName} numberOfLines={1}>{admin.name}</Text>
+        <Text style={styles.cardEmail} numberOfLines={1}>{admin.email}</Text>
+      </View>
+      <View style={[styles.statusPill, { backgroundColor: `${ADMIN_BG}18` }]}>
+        <Ionicons name="shield-checkmark-outline" size={11} color={ADMIN_BG} />
+        <Text style={[styles.statusText, { color: ADMIN_BG }]}>Admin</Text>
+      </View>
+    </View>
+  );
+}
+
 export default function AdminUsersScreen() {
   const insets = useSafeAreaInsets();
   const [sellers, setSellers] = useState<AdminSeller[]>([]);
+  const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [actionSheetSeller, setActionSheetSeller] = useState<AdminSeller | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const data = await usersService.getSellers();
-      setSellers(data);
+      const [sellersData, adminsData] = await Promise.all([
+        usersService.getSellers(),
+        usersService.getAdmins(),
+      ]);
+      setSellers(sellersData);
+      setAdmins(adminsData);
     } catch {
-      Alert.alert('Error', 'No se pudieron cargar los vendedores.');
+      Alert.alert('Error', 'No se pudieron cargar los usuarios.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -211,6 +239,11 @@ export default function AdminUsersScreen() {
   const pausedSellers = sellers.filter(s => !s.isActive && s.sellerStatus === 'paused');
   const suspendedSellers = sellers.filter(s => !s.isActive && s.sellerStatus !== 'paused');
   const sorted = [...activeSellers, ...pausedSellers, ...suspendedSellers];
+
+  const listItems: UserListItem[] = [
+    ...sorted.map(s => ({ kind: 'seller' as const, data: s })),
+    ...admins.map(a => ({ kind: 'admin' as const, data: a })),
+  ];
 
   // ── Derived values for the action sheet ─────────────────────────────────────
   const as = actionSheetSeller;
@@ -356,7 +389,7 @@ export default function AdminUsersScreen() {
       <View style={styles.statsRow}>
         <View style={styles.statItem}>
           <Text style={styles.statValue}>{sellers.length}</Text>
-          <Text style={styles.statLabel}>Total</Text>
+          <Text style={styles.statLabel}>Vendedores</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statItem}>
@@ -377,25 +410,25 @@ export default function AdminUsersScreen() {
 
       {loading ? (
         <ActivityIndicator color={ADMIN_ACCENT} size="large" style={{ marginTop: 40 }} />
-      ) : sorted.length === 0 ? (
+      ) : listItems.length === 0 ? (
         <View style={styles.empty}>
           <Ionicons name="people-outline" size={48} color={Colors.textSecondary} />
-          <Text style={styles.emptyText}>No hay vendedores registrados.</Text>
+          <Text style={styles.emptyText}>No hay usuarios registrados.</Text>
         </View>
       ) : (
         <FlatList
-          data={sorted}
-          keyExtractor={item => item._id}
-          renderItem={({ item }) => <SellerCard seller={item} onAction={handleAction} />}
+          data={listItems}
+          keyExtractor={item => `${item.kind}-${item.data._id}`}
+          renderItem={({ item }) =>
+            item.kind === 'seller'
+              ? <SellerCard seller={item.data} onAction={handleAction} />
+              : <AdminUserCard admin={item.data} />
+          }
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 20 }]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[ADMIN_ACCENT]} tintColor={ADMIN_ACCENT} />}
           showsVerticalScrollIndicator={false}
         />
       )}
-
-      <Text style={styles.noteText}>
-        * Solo se listan vendedores. Los compradores y admins no tienen endpoint de listado.
-      </Text>
     </View>
   );
 }

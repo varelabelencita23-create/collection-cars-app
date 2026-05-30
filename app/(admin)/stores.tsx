@@ -303,7 +303,7 @@ const dm = StyleSheet.create({
 
 function StoreCard({ seller, onPress }: { seller: AdminSeller; onPress: () => void }) {
   const initials = seller.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
-  const storeName = seller.storeInfo?.storeName ?? '—';
+  const storeName = seller.storeInfo?.storeName ?? seller.name;
 
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.8}>
@@ -344,8 +344,25 @@ export default function AdminStoresScreen() {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError(null);
     try {
-      const data = await usersService.getSellers();
-      setSellers(data.sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0)));
+      const [sellersData, adminsData] = await Promise.all([
+        usersService.getSellers(),
+        usersService.getAdmins(),
+      ]);
+      const adminAsSeller: AdminSeller[] = adminsData.map(a => ({
+        _id: a._id,
+        name: a.name,
+        email: a.email,
+        storeInfo: undefined,
+        isActive: a.isActive,
+        sellerStatus: undefined,
+        createdAt: a.createdAt,
+      }));
+      const sellerIds = new Set(sellersData.map(s => s._id));
+      const combined = [
+        ...sellersData,
+        ...adminAsSeller.filter(a => !sellerIds.has(a._id)),
+      ].sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0));
+      setSellers(combined);
     } catch {
       setError('No se pudieron cargar las tiendas.');
     } finally {
@@ -360,8 +377,9 @@ export default function AdminStoresScreen() {
     queryClient.invalidateQueries({ queryKey: ['stores'] });
     queryClient.invalidateQueries({ queryKey: ['products'] });
     setSellers(prev =>
-      prev.map(s => s._id === id ? { ...s, isActive } : s)
-        .sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0))
+      prev
+        .map(s => s._id === id ? { ...s, isActive } : s)
+        .sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0)),
     );
   };
 

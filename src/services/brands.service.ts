@@ -62,6 +62,10 @@ export const brandsService = {
     });
   },
 
+  reorderBulk: async (items: Array<{ _id: string; order: number }>): Promise<void> => {
+    await api.patch('/brands/reorder', { items });
+  },
+
   deleteById: async (id: string): Promise<void> => {
     await api.delete(`/brands/${id}`);
   },

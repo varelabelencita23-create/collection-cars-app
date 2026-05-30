@@ -18,7 +18,16 @@ import { Config } from '../constants/config';
 export async function hydrateUserProfile(updateUser: (partial: Partial<import('../store/authStore').User>) => void) {
   try {
     const fullUser = await authService.me();
-    updateUser(fullUser);
+    // Spread all optional fields explicitly so any stale cached value in SecureStore
+    // is overwritten even when the server response omits the key (e.g. after avatar deletion).
+    updateUser({
+      ...fullUser,
+      avatar: fullUser.avatar,
+      phone: fullUser.phone,
+      storeInfo: fullUser.storeInfo,
+      isActive: fullUser.isActive,
+      sellerStatus: fullUser.sellerStatus,
+    });
   } catch {
     // Non-fatal — profile fields will populate on next successful call
   }

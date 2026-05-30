@@ -77,6 +77,7 @@ export interface Product {
   condition?: string; // legacy field — kept for backward compat with existing DB records
   isFavorite?: boolean;
   createdAt?: string;
+  displayOrder?: number;
 }
 
 export interface ProductsResponse {
@@ -155,5 +156,9 @@ export const productsService = {
 
   deleteById: async (id: string): Promise<void> => {
     await api.delete(`/products/${id}`);
+  },
+
+  reorderProducts: async (items: Array<{ _id: string; displayOrder: number }>): Promise<void> => {
+    await api.patch('/products/reorder', { items });
   },
 };

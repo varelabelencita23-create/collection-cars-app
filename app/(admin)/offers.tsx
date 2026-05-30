@@ -26,7 +26,6 @@ import { offersService, Promotion } from '../../src/services/offers.service';
 import { usersService, AdminSeller } from '../../src/services/users.service';
 import { Colors } from '../../src/constants/colors';
 import { ImagePickerSheet } from '../../src/components/ui/ImagePickerSheet';
-import { useAuthStore } from '../../src/store/authStore';
 import { extractApiError } from '../../src/utils/extractApiError';
 
 const ACCENT = Colors.accent;
@@ -360,37 +359,30 @@ function CreateModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { user } = useAuthStore();
-
   React.useEffect(() => {
     if (type !== 'new_store') return;
 
-    usersService
-      .getSellers()
-      .then(data => {
-        const activeSellers = data.filter(s => s.isActive);
-
-        // Admins have stores too — always inject the current admin at the top
-        // so they can feature their own store, even if storeInfo is not configured.
-        if (user?.role === 'admin') {
-          const adminEntry: AdminSeller = {
-            _id: user.id,
-            name: user.name,
-            email: user.email,
-            storeInfo: { storeName: user.storeInfo?.storeName },
+    Promise.all([usersService.getSellers(), usersService.getAdmins()])
+      .then(([sellers, admins]) => {
+        const activeSellers = sellers.filter(s => s.isActive);
+        const activeAdmins: AdminSeller[] = admins
+          .filter(a => a.isActive)
+          .map(a => ({
+            _id: a._id,
+            name: a.name,
+            email: a.email,
+            storeInfo: undefined,
             isActive: true,
-            sellerStatus: 'approved',
-            createdAt: user.createdAt ?? new Date().toISOString(),
-          };
-          const alreadyInList = activeSellers.some(s => s._id === user.id);
-          setSellers(alreadyInList ? activeSellers : [adminEntry, ...activeSellers]);
-        } else {
-          setSellers(activeSellers);
-        }
+            sellerStatus: 'approved' as const,
+            createdAt: a.createdAt,
+          }));
+        // Admins primero; descartar sellers que ya estén en la lista de admins
+        const adminIds = new Set(activeAdmins.map(a => a._id));
+        const uniqueSellers = activeSellers.filter(s => !adminIds.has(s._id));
+        setSellers([...activeAdmins, ...uniqueSellers]);
       })
       .catch(() => setSellers([]))
       .finally(() => setSellersLoading(false));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type]);
 
   const handleSubmit = async () => {

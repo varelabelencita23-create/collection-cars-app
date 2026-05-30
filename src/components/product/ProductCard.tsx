@@ -16,6 +16,7 @@ import { Product, SellerRef, BrandRef } from '../../services/products.service';
 import { formatPrice } from '../../utils/formatPrice';
 import { StarRating } from '../ui/StarRating';
 import { isNewProduct } from '../../utils/isNewProduct';
+import { optimizeCloudinaryUrl } from '../../utils/cloudinary';
 
 interface ProductCardProps {
   product: Product;
@@ -28,19 +29,39 @@ function ProductCardBase({ product, onFavoriteToggle, isFavorite = false }: Prod
   const CARD_WIDTH = (width - 48) / 2;
   const IMAGE_HEIGHT = Math.round(CARD_WIDTH * 0.92);
 
-  const imageUri = product.images?.[0];
+  // Request a 600 px wide version — covers 2× and 3× retina for a half-screen card.
+  // Reduces download from ~2-5 MB (original) to ~30-80 KB.
+  const imageUri = optimizeCloudinaryUrl(product.images?.[0], 600);
   const [imageError, setImageError] = useState(false);
+  const [imageLoaded, setImageLoaded] = useState(false);
   const mountAnim = useRef(new Animated.Value(0)).current;
+  const shimmerAnim = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {
     Animated.timing(mountAnim, { toValue: 1, duration: 180, useNativeDriver: true }).start();
   }, []);
 
+  // Shimmer pulse while image is loading
+  useEffect(() => {
+    if (imageLoaded || imageError || !imageUri) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmerAnim, { toValue: 0.8, duration: 700, useNativeDriver: true }),
+        Animated.timing(shimmerAnim, { toValue: 0.4, duration: 700, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [imageLoaded, imageError, imageUri]);
+
   const translateY = mountAnim.interpolate({ inputRange: [0, 1], outputRange: [6, 0] });
 
   const seller = product.seller as SellerRef;
   const brand = product.brand as BrandRef;
-  const sellerLogoUri = seller?.storeInfo?.bannerImage ?? seller?.avatar;
+  const sellerLogoUri = optimizeCloudinaryUrl(
+    seller?.storeInfo?.bannerImage ?? seller?.avatar,
+    80,
+  );
   const sellerDisplayName = seller?.storeInfo?.storeName ?? seller?.name ?? '';
   const brandName = brand?.name ?? '';
   const displayBrandName = brandName === 'Otros' ? '' : brandName;
@@ -68,12 +89,20 @@ function ProductCardBase({ product, onFavoriteToggle, isFavorite = false }: Prod
         {/* Product Image */}
         <View style={[styles.imageContainer, { height: IMAGE_HEIGHT }]}>
           {imageUri && !imageError ? (
-            <Image
-              source={{ uri: imageUri }}
-              style={styles.image}
-              resizeMode="cover"
-              onError={() => setImageError(true)}
-            />
+            <>
+              {!imageLoaded && (
+                <Animated.View
+                  style={[StyleSheet.absoluteFill, styles.imageShimmer, { opacity: shimmerAnim }]}
+                />
+              )}
+              <Image
+                source={{ uri: imageUri }}
+                style={styles.image}
+                resizeMode="cover"
+                onLoad={() => setImageLoaded(true)}
+                onError={() => setImageError(true)}
+              />
+            </>
           ) : (
             <View style={styles.imagePlaceholder}>
               <Ionicons name="car-outline" size={38} color={Colors.primaryLight} />
@@ -154,16 +183,14 @@ function ProductCardBase({ product, onFavoriteToggle, isFavorite = false }: Prod
   );
 }
 
-export const ProductCard = React.memo(
-  ProductCardBase,
-  (prev, next) =>
-    prev.isFavorite === next.isFavorite &&
-    prev.product._id === next.product._id &&
-    prev.product.title === next.product.title &&
-    prev.product.price === next.product.price &&
-    prev.product.stock === next.product.stock &&
-    prev.product.images?.[0] === next.product.images?.[0] &&
-    prev.product.seller?.averageRating === next.product.seller?.averageRating,
+export const ProductCard = React.memo(ProductCardBase, (prev, next) =>
+  prev.isFavorite === next.isFavorite &&
+  prev.product._id === next.product._id &&
+  prev.product.title === next.product.title &&
+  prev.product.price === next.product.price &&
+  prev.product.stock === next.product.stock &&
+  prev.product.images?.[0] === next.product.images?.[0] &&
+  prev.product.seller?.averageRating === next.product.seller?.averageRating,
 );
 
 const styles = StyleSheet.create({
@@ -188,6 +215,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceElevated,
   },
   image: { width: '100%', height: '100%' },
+  imageShimmer: {
+    backgroundColor: Colors.divider,
+  },
   imageBottomGrad: {
     position: 'absolute',
     bottom: 0,

@@ -1,7 +1,7 @@
 /**
  * AdminStatsScreen — panel de estadísticas solo para ADMIN.
- * Lee datos reales en paralelo desde 7 endpoints existentes.
- * No modifica backend, no usa datos inventados, no rompe navegación.
+ * Lee datos reales en paralelo desde endpoints existentes.
+ * No modifica lógica crítica, no usa datos inventados, no rompe navegación.
  */
 import React, {
   useState,
@@ -31,33 +31,33 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
 import { usersService } from '../services/users.service';
 import { productsService } from '../services/products.service';
-import { brandsService, Brand } from '../services/brands.service';
+import { brandsService } from '../services/brands.service';
 import { reportsService } from '../services/reports.service';
 import { offersService } from '../services/offers.service';
 import { sellerService } from '../services/seller.service';
 import { suggestionsService } from '../services/suggestions.service';
 
-// ─── Layout constants ─────────────────────────────────────────────────────────
-// Used to pre-calculate animated bar pixel widths without onLayout overhead.
+// ─── System capacity limits (mirrors offers.tsx constants) ───────────────────
+const MAX_OFFER_ADS = 10;
+const MAX_STORE_ADS = 10;
+
+// ─── Layout constants for animated bar widths ────────────────────────────────
 const { width: SW } = Dimensions.get('window');
-const SCROLL_PAD   = 16;   // ScrollView contentContainerStyle padding
-const CARD_PAD     = 16;   // Card internal padding (each side)
-const CARD_INNER   = SW - SCROLL_PAD * 2 - CARD_PAD * 2;
-// Brand row fixed columns: rank(22) + name(74) + count(26) + pct(30) + gaps(8×4=32)
-const BRAND_TRACK  = Math.max(CARD_INNER - 22 - 74 - 26 - 30 - 32, 60);
-// Segment bar fills full card inner width
-const SEG_TRACK    = CARD_INNER;
-const N_SECTIONS   = 6;
-const HIT          = { top: 10, bottom: 10, left: 10, right: 10 } as const;
+const SCROLL_PAD = 16;
+const CARD_PAD   = 16;
+const CARD_INNER = SW - SCROLL_PAD * 2 - CARD_PAD * 2;
+const SEG_TRACK  = CARD_INNER;
+const N_SECTIONS = 6; // hero, users, sellers, requests, reports, platform
+const HIT        = { top: 10, bottom: 10, left: 10, right: 10 } as const;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface SellerStats {
   total: number;
-  active: number;      // isActive === true  (matches users.tsx logic exactly)
-  paused: number;      // !isActive && sellerStatus === 'paused'
-  suspended: number;   // !isActive && sellerStatus !== 'paused'
-  withPhone: number | null; // null = field not exposed by API
+  active: number;    // isActive === true  (mirrors users.tsx)
+  paused: number;    // !isActive && sellerStatus === 'paused'
+  suspended: number; // !isActive && sellerStatus !== 'paused'
+  withPhone: number | null;
 }
 
 interface RequestStats {
@@ -75,19 +75,17 @@ interface ReportStats {
 }
 
 interface PromoStats {
-  offerTotal: number;
   offerActive: number;
-  storeTotal: number;
   storeActive: number;
 }
 
 interface Snapshot {
+  buyerCount: number | null; // null = endpoint not yet available
+  adminCount: number;
   sellers: SellerStats;
   totalProducts: number;
   avgProductsPerSeller: number;
-  topBrands: Brand[];
   totalBrands: number;
-  brandsWithProducts: number;
   reports: ReportStats;
   requests: RequestStats;
   promos: PromoStats;
@@ -106,19 +104,24 @@ function useAdminStats() {
     setLoading(true);
     setError(null);
     try {
-      const [sRes, pRes, bRes, rRes, prRes, reqRes, sugRes] =
+      const [buyersRes, sellersRes, productsRes, brandsRes, reportsRes, promosRes, requestsRes, suggestionsRes, adminsRes] =
         await Promise.allSettled([
-          usersService.getSellers(),
-          productsService.getAll({ limit: 1, page: 1 }),
-          brandsService.getAll(),
+          usersService.getBuyerCount(),               // GET /users/buyers (admin)
+          usersService.getSellers(),                   // GET /users/sellers (admin)
+          productsService.getAll({ limit: 1, page: 1 }), // total count only
+          brandsService.getAll(),                      // for brand count in hero
           reportsService.getAll(),
           offersService.getAllAdmin(),
           sellerService.getRequests(),
           suggestionsService.getAll(),
+          usersService.getAdmins(),                    // GET /users/admins (admin)
         ]);
 
-      // ── Sellers (logic identical to users.tsx getSellerStatus) ──────────────
-      const sellers = sRes.status === 'fulfilled' ? sRes.value : [];
+      // ── Buyers (real count from MongoDB via new endpoint) ─────────────────
+      const buyerCount = buyersRes.status === 'fulfilled' ? buyersRes.value : null;
+
+      // ── Sellers — logic mirrors users.tsx getSellerStatus() exactly ───────
+      const sellers = sellersRes.status === 'fulfilled' ? sellersRes.value : [];
       const hasPhone = sellers.some(
         s => (s as any).phone != null && String((s as any).phone).trim().length > 0,
       );
@@ -132,19 +135,16 @@ function useAdminStats() {
           : null,
       };
 
-      // ── Products ─────────────────────────────────────────────────────────────
-      // limit=1 fetches only 1 product but returns the real `total` count for all.
-      const totalProducts = pRes.status === 'fulfilled' ? (pRes.value.total ?? 0) : 0;
+      // ── Products — limit=1 returns full total without loading all docs ─────
+      const totalProducts =
+        productsRes.status === 'fulfilled' ? (productsRes.value.total ?? 0) : 0;
 
-      // ── Brands ───────────────────────────────────────────────────────────────
-      const brandList  = bRes.status === 'fulfilled' ? bRes.value : [];
-      const realBrands = brandList.filter(b => !b.isSystemBrand);
-      const topBrands  = [...realBrands]
-        .sort((a, b) => (b.productCount ?? 0) - (a.productCount ?? 0))
-        .slice(0, 6);
+      // ── Brands — only need the count for the hero card ────────────────────
+      const brandList  = brandsRes.status === 'fulfilled' ? brandsRes.value : [];
+      const totalBrands = brandList.filter(b => !b.isSystemBrand).length;
 
-      // ── Reports ──────────────────────────────────────────────────────────────
-      const reportList = rRes.status === 'fulfilled' ? rRes.value : [];
+      // ── Reports ───────────────────────────────────────────────────────────
+      const reportList = reportsRes.status === 'fulfilled' ? reportsRes.value : [];
       const reports: ReportStats = {
         total:     reportList.length,
         pending:   reportList.filter(r => r.status === 'pending').length,
@@ -152,19 +152,15 @@ function useAdminStats() {
         dismissed: reportList.filter(r => r.status === 'dismissed').length,
       };
 
-      // ── Promotions (type split, exclude platform defaults) ───────────────────
-      const promoList  = prRes.status === 'fulfilled' ? prRes.value : [];
-      const offers     = promoList.filter(p => !p.isDefault && p.type === 'offer');
-      const featStores = promoList.filter(p => !p.isDefault && p.type === 'new_store');
+      // ── Promotions — active count vs system capacity constants ────────────
+      const promoList = promosRes.status === 'fulfilled' ? promosRes.value : [];
       const promos: PromoStats = {
-        offerTotal:  offers.length,
-        offerActive: offers.filter(p => p.isActive).length,
-        storeTotal:  featStores.length,
-        storeActive: featStores.filter(p => p.isActive).length,
+        offerActive: promoList.filter(p => !p.isDefault && p.type === 'offer'     && p.isActive).length,
+        storeActive: promoList.filter(p => !p.isDefault && p.type === 'new_store' && p.isActive).length,
       };
 
-      // ── Seller requests ───────────────────────────────────────────────────────
-      const reqList = reqRes.status === 'fulfilled' ? reqRes.value : [];
+      // ── Seller requests ───────────────────────────────────────────────────
+      const reqList = requestsRes.status === 'fulfilled' ? requestsRes.value : [];
       const requests: RequestStats = {
         total:    reqList.length,
         pending:  reqList.filter((r: any) => r.status === 'pending').length,
@@ -172,19 +168,23 @@ function useAdminStats() {
         rejected: reqList.filter((r: any) => r.status === 'rejected').length,
       };
 
-      // ── Suggestions ───────────────────────────────────────────────────────────
-      const sugList = sugRes.status === 'fulfilled' ? sugRes.value : [];
+      // ── Suggestions ───────────────────────────────────────────────────────
+      const sugList = suggestionsRes.status === 'fulfilled' ? suggestionsRes.value : [];
+
+      // ── Admins ────────────────────────────────────────────────────────────
+      const adminList  = adminsRes.status === 'fulfilled' ? adminsRes.value : [];
+      const adminCount = adminList.length;
 
       setData({
+        buyerCount,
+        adminCount,
         sellers: sellerStats,
         totalProducts,
         avgProductsPerSeller:
           sellerStats.total > 0
             ? Math.round((totalProducts / sellerStats.total) * 10) / 10
             : 0,
-        topBrands,
-        totalBrands:        realBrands.length,
-        brandsWithProducts: realBrands.filter(b => (b.productCount ?? 0) > 0).length,
+        totalBrands,
         reports,
         requests,
         promos,
@@ -203,22 +203,23 @@ function useAdminStats() {
   return { data, loading, error, refresh: load };
 }
 
-// ─── AnimSection ──────────────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function animStyle(a: { o: Animated.Value; y: Animated.Value }) {
-  return {
-    opacity: a.o,
-    transform: [{ translateY: a.y }],
-  };
+  return { opacity: a.o, transform: [{ translateY: a.y }] };
 }
 
-// ─── SectionHeader ────────────────────────────────────────────────────────────
+function fmt(d: Date) {
+  return d.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' });
+}
+
+// ─── Sub-components ───────────────────────────────────────────────────────────
 
 const SectionHeader = memo(function SectionHeader({ title }: { title: string }) {
   return <Text style={s.sectionTitle}>{title}</Text>;
 });
 
-// ─── NumbersRow ───────────────────────────────────────────────────────────────
+const Divider = () => <View style={s.divider} />;
 
 const NumbersRow = memo(function NumbersRow({
   cells,
@@ -240,8 +241,6 @@ const NumbersRow = memo(function NumbersRow({
   );
 });
 
-// ─── AnimatedSegmentBar ───────────────────────────────────────────────────────
-
 const AnimatedSegmentBar = memo(function AnimatedSegmentBar({
   segments,
   progress,
@@ -252,10 +251,8 @@ const AnimatedSegmentBar = memo(function AnimatedSegmentBar({
   const visible = segments.filter(seg => seg.value > 0);
   const total   = visible.reduce((acc, seg) => acc + seg.value, 0);
   if (visible.length === 0 || total === 0) return null;
-
   return (
     <View style={s.segWrap}>
-      {/* Animated fill bar */}
       <View style={s.segTrack}>
         {visible.map(seg => {
           const targetW = (seg.value / total) * SEG_TRACK;
@@ -266,16 +263,13 @@ const AnimatedSegmentBar = memo(function AnimatedSegmentBar({
                 height: '100%',
                 backgroundColor: seg.color,
                 width: progress.interpolate({
-                  inputRange:  [0, 1],
-                  outputRange: [0, targetW],
-                  extrapolate: 'clamp',
+                  inputRange: [0, 1], outputRange: [0, targetW], extrapolate: 'clamp',
                 }),
               }}
             />
           );
         })}
       </View>
-      {/* Legend */}
       <View style={s.segLegend}>
         {visible.map(seg => {
           const pct = Math.round((seg.value / total) * 100);
@@ -293,75 +287,34 @@ const AnimatedSegmentBar = memo(function AnimatedSegmentBar({
   );
 });
 
-// ─── AnimatedBrandBar ─────────────────────────────────────────────────────────
-
-// Brand bar colors: gold → navy gradient by rank
-const BRAND_COLORS = [
-  Colors.accent,
-  '#4A7AC4',
-  '#6C87B0',
-  '#8A9DB8',
-  Colors.primaryLight,
-  Colors.textLight,
-];
-
-const AnimatedBrandBar = memo(function AnimatedBrandBar({
-  name,
-  count,
-  max,
-  rank,
-  progress,
+const PromoRow = memo(function PromoRow({
+  icon, label, active, capacity, color,
 }: {
-  name: string;
-  count: number;
-  max: number;
-  rank: number;
-  progress: Animated.Value;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string; active: number; capacity: number; color: string;
 }) {
-  const pct      = max > 0 ? Math.max(count / max, 0.025) : 0.025;
-  const barColor = BRAND_COLORS[Math.min(rank, BRAND_COLORS.length - 1)];
-  const pctLabel = max > 0 ? `${Math.round((count / max) * 100)}%` : '0%';
-
-  const barW = useMemo(
-    () =>
-      progress.interpolate({
-        inputRange:  [0, 1],
-        outputRange: [0, BRAND_TRACK * pct],
-        extrapolate: 'clamp',
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pct],
-  );
-
+  const pct  = capacity > 0 ? Math.round((active / capacity) * 100) : 0;
+  const full = active >= capacity;
   return (
-    <View style={s.brandRow}>
-      <Text style={s.brandRank}>#{rank + 1}</Text>
-      <Text style={s.brandName} numberOfLines={1}>{name}</Text>
-      <View style={s.brandTrack}>
-        <Animated.View
-          style={{ height: '100%', borderRadius: 5, backgroundColor: barColor, width: barW }}
-        />
+    <View style={s.promoRow}>
+      <View style={[s.promoIcon, { backgroundColor: `${color}1A` }]}>
+        <Ionicons name={icon} size={16} color={color} />
       </View>
-      <Text style={s.brandCount}>{count}</Text>
-      {rank < 3 && <Text style={[s.brandPct, { color: barColor }]}>{pctLabel}</Text>}
+      <Text style={s.promoLabel}>{label}</Text>
+      <View style={s.promoRight}>
+        <Text style={[s.promoActive, { color: full ? Colors.error : color }]}>{active}</Text>
+        <Text style={s.promoOf}> / {capacity}</Text>
+        <Text style={[s.promoPct, { color: full ? Colors.error : color }]}> ({pct}%)</Text>
+      </View>
     </View>
   );
 });
 
-// ─── InfoRow (platform) ───────────────────────────────────────────────────────
-
 const InfoRow = memo(function InfoRow({
-  icon,
-  label,
-  sub,
-  value,
-  color,
+  icon, label, sub, value, color,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  sub: string;
-  value: string | number;
-  color: string;
+  label: string; sub: string; value: string | number; color: string;
 }) {
   return (
     <View style={s.infoRow}>
@@ -377,59 +330,19 @@ const InfoRow = memo(function InfoRow({
   );
 });
 
-// ─── PromoRow ─────────────────────────────────────────────────────────────────
-
-const PromoRow = memo(function PromoRow({
-  icon,
-  label,
-  active,
-  total,
-  color,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  active: number;
-  total: number;
-  color: string;
-}) {
-  const pct = total > 0 ? Math.round((active / total) * 100) : 0;
-  return (
-    <View style={s.promoRow}>
-      <View style={[s.promoIcon, { backgroundColor: `${color}1A` }]}>
-        <Ionicons name={icon} size={16} color={color} />
-      </View>
-      <Text style={s.promoLabel}>{label}</Text>
-      <View style={s.promoRight}>
-        <Text style={[s.promoActive, { color }]}>{active}</Text>
-        <Text style={s.promoOf}> / {total}</Text>
-        {total > 0 && <Text style={[s.promoPct, { color }]}> ({pct}%)</Text>}
-      </View>
-    </View>
-  );
-});
-
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
-function fmt(d: Date) {
-  return d.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' });
-}
-
 export default function AdminStatsScreen() {
-  const insets                        = useSafeAreaInsets();
+  const insets = useSafeAreaInsets();
   const { data, loading, error, refresh } = useAdminStats();
-  const [refreshing, setRefreshing]   = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // Animation refs — created once, never re-created
   const sects = useRef(
-    Array.from({ length: N_SECTIONS }, () => ({
-      o: new Animated.Value(0),
-      y: new Animated.Value(22),
-    })),
+    Array.from({ length: N_SECTIONS }, () => ({ o: new Animated.Value(0), y: new Animated.Value(22) })),
   ).current;
   const barProg     = useRef(new Animated.Value(0)).current;
   const hasAnimated = useRef(false);
 
-  // Trigger staggered entrance + bar animation once on first data load
   useEffect(() => {
     if (!data || hasAnimated.current) return;
     hasAnimated.current = true;
@@ -439,27 +352,17 @@ export default function AdminStatsScreen() {
       sects.map(a =>
         Animated.parallel([
           Animated.timing(a.o, {
-            toValue: 1,
-            duration: 380,
-            easing: Easing.out(Easing.quad),
-            useNativeDriver: true,
+            toValue: 1, duration: 380,
+            easing: Easing.out(Easing.quad), useNativeDriver: true,
           }),
-          Animated.spring(a.y, {
-            toValue: 0,
-            tension: 75,
-            friction: 11,
-            useNativeDriver: true,
-          }),
+          Animated.spring(a.y, { toValue: 0, tension: 75, friction: 11, useNativeDriver: true }),
         ]),
       ),
     );
 
     const bars = Animated.timing(barProg, {
-      toValue: 1,
-      duration: 920,
-      delay: 220,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false, // width animation requires JS driver
+      toValue: 1, duration: 920, delay: 220,
+      easing: Easing.out(Easing.cubic), useNativeDriver: false,
     });
 
     const combo = Animated.parallel([entrance, bars]);
@@ -473,11 +376,6 @@ export default function AdminStatsScreen() {
     setRefreshing(false);
   }, [refresh]);
 
-  const maxBrand = useMemo(
-    () => Math.max(...(data?.topBrands.map(b => b.productCount ?? 0) ?? []), 1),
-    [data?.topBrands],
-  );
-
   // ── Shared header ─────────────────────────────────────────────────────────
   const headerEl = (
     <View style={s.header}>
@@ -485,22 +383,15 @@ export default function AdminStatsScreen() {
         <Ionicons name="arrow-back" size={22} color={Colors.white} />
       </TouchableOpacity>
       <Text style={s.hTitle}>Estadísticas</Text>
-      <TouchableOpacity
-        style={s.hBtn}
-        onPress={handleRefresh}
-        disabled={loading}
-        hitSlop={HIT}
-      >
+      <TouchableOpacity style={s.hBtn} onPress={handleRefresh} disabled={loading} hitSlop={HIT}>
         <Ionicons
-          name="refresh-outline"
-          size={20}
+          name="refresh-outline" size={20}
           color={loading ? 'rgba(255,255,255,0.3)' : Colors.white}
         />
       </TouchableOpacity>
     </View>
   );
 
-  // ── Loading (first load only) ─────────────────────────────────────────────
   if (loading && !data) {
     return (
       <View style={[s.root, { paddingTop: insets.top }]}>
@@ -514,7 +405,6 @@ export default function AdminStatsScreen() {
     );
   }
 
-  // ── Error (no cached data to show) ───────────────────────────────────────
   if (error && !data) {
     return (
       <View style={[s.root, { paddingTop: insets.top }]}>
@@ -534,6 +424,8 @@ export default function AdminStatsScreen() {
   }
 
   const d = data!;
+  const totalRegistered =
+    d.buyerCount !== null ? d.buyerCount + d.sellers.total + d.adminCount : null;
 
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
@@ -546,19 +438,16 @@ export default function AdminStatsScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            tintColor={Colors.accent}
-            colors={[Colors.accent]}
+            refreshing={refreshing} onRefresh={handleRefresh}
+            tintColor={Colors.accent} colors={[Colors.accent]}
           />
         }
       >
-        {/* ── 0: Hero summary card ──────────────────────────────────── */}
+        {/* ── 0: Hero ──────────────────────────────────────────────── */}
         <Animated.View style={animStyle(sects[0])}>
           <LinearGradient
             colors={['#253060', '#1C2340', '#0F1325']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
             style={s.hero}
           >
             <View style={s.heroTop}>
@@ -574,27 +463,24 @@ export default function AdminStatsScreen() {
 
             <View style={s.heroGrid}>
               <View style={s.heroCell}>
+                <Text style={[s.heroNum, { color: Colors.accent }]}>
+                  {d.buyerCount !== null ? d.buyerCount : '—'}
+                </Text>
+                <Text style={s.heroLabel}>Compradores</Text>
+              </View>
+              <View style={s.heroDivider} />
+              <View style={s.heroCell}>
                 <Text style={s.heroNum}>{d.sellers.total}</Text>
                 <Text style={s.heroLabel}>Vendedores</Text>
               </View>
               <View style={s.heroDivider} />
               <View style={s.heroCell}>
-                <Text style={[s.heroNum, { color: Colors.accent }]}>{d.totalProducts}</Text>
+                <Text style={s.heroNum}>{d.totalProducts}</Text>
                 <Text style={s.heroLabel}>Productos</Text>
               </View>
               <View style={s.heroDivider} />
               <View style={s.heroCell}>
-                <Text style={s.heroNum}>{d.totalBrands}</Text>
-                <Text style={s.heroLabel}>Marcas</Text>
-              </View>
-              <View style={s.heroDivider} />
-              <View style={s.heroCell}>
-                <Text
-                  style={[
-                    s.heroNum,
-                    d.reports.pending > 0 ? { color: '#FF7070' } : null,
-                  ]}
-                >
+                <Text style={[s.heroNum, d.reports.pending > 0 ? { color: '#FF7070' } : null]}>
                   {d.reports.pending}
                 </Text>
                 <Text style={s.heroLabel}>Rep. pend.</Text>
@@ -605,16 +491,65 @@ export default function AdminStatsScreen() {
           </LinearGradient>
         </Animated.View>
 
-        {/* ── 1: Vendedores ────────────────────────────────────────── */}
+        {/* ── 1: Usuarios registrados ───────────────────────────────── */}
         <Animated.View style={animStyle(sects[1])}>
+          <SectionHeader title="Usuarios registrados" />
+          <View style={s.card}>
+            {d.buyerCount !== null ? (
+              <>
+                <NumbersRow
+                  cells={[
+                    { value: totalRegistered ?? d.sellers.total, label: 'Total' },
+                    { value: d.buyerCount,     label: 'Compradores', color: Colors.info },
+                    { value: d.sellers.total,  label: 'Vendedores',  color: Colors.accent },
+                    { value: d.adminCount,     label: 'Admins',      color: Colors.primaryMid },
+                  ]}
+                />
+                {(totalRegistered ?? 0) > 0 && (
+                  <AnimatedSegmentBar
+                    segments={[
+                      { label: 'Compradores', value: d.buyerCount,    color: Colors.info },
+                      { label: 'Vendedores',  value: d.sellers.total, color: Colors.accent },
+                      { label: 'Admins',      value: d.adminCount,    color: Colors.primaryMid },
+                    ]}
+                    progress={barProg}
+                  />
+                )}
+                <View style={s.chips}>
+                  <View style={s.chip}>
+                    <Ionicons name="people-outline" size={12} color={Colors.textSecondary} />
+                    <Text style={s.chipText}>
+                      {totalRegistered !== null
+                        ? `${totalRegistered} usuarios en total`
+                        : `${d.sellers.total} vendedores registrados`}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <View style={s.unavailableWrap}>
+                <Ionicons name="time-outline" size={20} color={Colors.warning} />
+                <View style={s.unavailableText}>
+                  <Text style={s.unavailableTitle}>Endpoint en despliegue</Text>
+                  <Text style={s.unavailableSub}>
+                    GET /users/buyers está listo en el backend — redeploya para activarlo.
+                  </Text>
+                </View>
+              </View>
+            )}
+          </View>
+        </Animated.View>
+
+        {/* ── 2: Vendedores ────────────────────────────────────────── */}
+        <Animated.View style={animStyle(sects[2])}>
           <SectionHeader title="Vendedores" />
           <View style={s.card}>
             <NumbersRow
               cells={[
                 { value: d.sellers.total,     label: 'Total' },
-                { value: d.sellers.active,    label: 'Activos',    color: Colors.success },
-                { value: d.sellers.paused,    label: 'Pausados',   color: Colors.warning },
-                { value: d.sellers.suspended, label: 'Suspendidos',color: Colors.error },
+                { value: d.sellers.active,    label: 'Activos',     color: Colors.success },
+                { value: d.sellers.paused,    label: 'Pausados',    color: Colors.warning },
+                { value: d.sellers.suspended, label: 'Suspendidos', color: Colors.error },
               ]}
             />
             {d.sellers.total > 0 && (
@@ -630,9 +565,7 @@ export default function AdminStatsScreen() {
             <View style={s.chips}>
               <View style={s.chip}>
                 <Ionicons name="cube-outline" size={12} color={Colors.textSecondary} />
-                <Text style={s.chipText}>
-                  {d.avgProductsPerSeller} prod/vendedor promedio
-                </Text>
+                <Text style={s.chipText}>{d.avgProductsPerSeller} prod/vendedor promedio</Text>
               </View>
               {d.sellers.withPhone !== null && (
                 <View style={s.chip}>
@@ -644,8 +577,8 @@ export default function AdminStatsScreen() {
           </View>
         </Animated.View>
 
-        {/* ── 2: Solicitudes ───────────────────────────────────────── */}
-        <Animated.View style={animStyle(sects[2])}>
+        {/* ── 3: Solicitudes de vendedor ───────────────────────────── */}
+        <Animated.View style={animStyle(sects[3])}>
           <SectionHeader title="Solicitudes de vendedor" />
           <View style={s.card}>
             <NumbersRow
@@ -669,30 +602,6 @@ export default function AdminStatsScreen() {
             )}
           </View>
         </Animated.View>
-
-        {/* ── 3: Top marcas ────────────────────────────────────────── */}
-        {d.topBrands.length > 0 && (
-          <Animated.View style={animStyle(sects[3])}>
-            <SectionHeader title="Top marcas por productos" />
-            <View style={s.card}>
-              <Text style={s.cardSub}>
-                {d.brandsWithProducts} de {d.totalBrands} marcas con productos cargados
-              </Text>
-              {d.topBrands.map((brand, i) => (
-                <React.Fragment key={brand._id}>
-                  {i > 0 && <View style={s.divider} />}
-                  <AnimatedBrandBar
-                    name={brand.name}
-                    count={brand.productCount ?? 0}
-                    max={maxBrand}
-                    rank={i}
-                    progress={barProg}
-                  />
-                </React.Fragment>
-              ))}
-            </View>
-          </Animated.View>
-        )}
 
         {/* ── 4: Reportes ──────────────────────────────────────────── */}
         <Animated.View style={animStyle(sects[4])}>
@@ -728,18 +637,26 @@ export default function AdminStatsScreen() {
               icon="images-outline"
               label="Banners publicitarios"
               active={d.promos.offerActive}
-              total={d.promos.offerTotal}
+              capacity={MAX_OFFER_ADS}
               color={Colors.accent}
             />
-            <View style={s.divider} />
+            <Divider />
             <PromoRow
               icon="storefront-outline"
               label="Tiendas destacadas"
               active={d.promos.storeActive}
-              total={d.promos.storeTotal}
+              capacity={MAX_STORE_ADS}
               color={Colors.primaryMid}
             />
-            <View style={s.divider} />
+            <Divider />
+            <InfoRow
+              icon="pricetag-outline"
+              label="Marcas registradas"
+              sub="Marcas activas en el catálogo"
+              value={d.totalBrands}
+              color={Colors.primaryMid}
+            />
+            <Divider />
             <InfoRow
               icon="chatbubble-ellipses-outline"
               label="Sugerencias"
@@ -749,10 +666,6 @@ export default function AdminStatsScreen() {
             />
           </View>
         </Animated.View>
-
-        <Text style={s.footer}>
-          Solo lectura · Tiempo real · Deslizá para actualizar
-        </Text>
       </ScrollView>
     </View>
   );
@@ -764,94 +677,51 @@ const s = StyleSheet.create({
   root:    { flex: 1, backgroundColor: Colors.background },
   scroller: { flex: 1 },
 
-  // ── Header ────────────────────────────────────────────────────────────────
   header: {
     backgroundColor: Colors.headerBg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 14,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 8, paddingVertical: 14,
     elevation: 5,
     shadowColor: Colors.primaryDeep,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.22,
-    shadowRadius: 6,
+    shadowOpacity: 0.22, shadowRadius: 6,
   },
   hBtn:  { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  hTitle: {
-    flex: 1,
-    color: Colors.white,
-    fontSize: 16,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
+  hTitle: { flex: 1, color: Colors.white, fontSize: 16, fontWeight: '700', textAlign: 'center' },
 
-  // ── Full-screen states ────────────────────────────────────────────────────
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-    padding: 32,
-  },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 32 },
   centerTitle: { fontSize: 18, fontWeight: '800', color: Colors.textPrimary },
   centerSub:   { fontSize: 13, color: Colors.textSecondary, textAlign: 'center', lineHeight: 19 },
   retryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.accent,
-    borderRadius: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 22,
-    marginTop: 4,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: Colors.accent, borderRadius: 12,
+    paddingVertical: 12, paddingHorizontal: 22, marginTop: 4,
   },
   retryText: { color: Colors.primaryDark, fontWeight: '700', fontSize: 14 },
 
-  // ── Scroll ────────────────────────────────────────────────────────────────
   scroll: { padding: SCROLL_PAD, gap: 10 },
 
-  // ── Section title ─────────────────────────────────────────────────────────
   sectionTitle: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginLeft: 2,
-    marginTop: 8,
-    marginBottom: 2,
+    fontSize: 10, fontWeight: '700', color: Colors.textSecondary,
+    textTransform: 'uppercase', letterSpacing: 1,
+    marginLeft: 2, marginTop: 8, marginBottom: 2,
   },
 
-  // ── Hero ──────────────────────────────────────────────────────────────────
+  // ── Hero ─────────────────────────────────────────────────────────────────
   hero: {
-    borderRadius: 20,
-    padding: 20,
-    gap: 18,
-    overflow: 'hidden',
+    borderRadius: 20, padding: 20, gap: 18, overflow: 'hidden',
     elevation: 8,
     shadowColor: Colors.primaryDeep,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 14,
   },
-  heroTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-  },
-  heroTitle: { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.65)', letterSpacing: 0.3 },
-  heroTime:  { fontSize: 11, color: 'rgba(255,255,255,0.38)', marginTop: 3 },
+  heroTop:     { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  heroTitle:   { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.65)', letterSpacing: 0.3 },
+  heroTime:    { fontSize: 11, color: 'rgba(255,255,255,0.38)', marginTop: 3 },
   heroBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(240,172,0,0.14)',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(240,172,0,0.35)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: 'rgba(240,172,0,0.14)', borderRadius: 20,
+    borderWidth: 1, borderColor: 'rgba(240,172,0,0.35)',
+    paddingHorizontal: 10, paddingVertical: 4,
   },
   heroBadgeText: { fontSize: 10, fontWeight: '700', color: Colors.accent },
   heroGrid:    { flexDirection: 'row', alignItems: 'center' },
@@ -861,38 +731,29 @@ const s = StyleSheet.create({
   heroLabel:   { fontSize: 10, color: 'rgba(255,255,255,0.50)', fontWeight: '600' },
   heroAccent:  { height: 2, backgroundColor: Colors.accent, borderRadius: 1, opacity: 0.4 },
 
-  // ── Card ──────────────────────────────────────────────────────────────────
+  // ── Card ─────────────────────────────────────────────────────────────────
   card: {
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: CARD_PAD,
-    gap: 14,
+    backgroundColor: Colors.surface, borderRadius: 16,
+    borderWidth: 1, borderColor: Colors.border,
+    padding: CARD_PAD, gap: 14,
     elevation: 2,
     shadowColor: Colors.primaryDark,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.06, shadowRadius: 4,
   },
-  cardSub: { fontSize: 11, color: Colors.textLight, fontWeight: '500' },
   divider: { height: 1, backgroundColor: Colors.divider },
 
-  // ── Numbers row ───────────────────────────────────────────────────────────
+  // ── Numbers row ──────────────────────────────────────────────────────────
   numRow:     { flexDirection: 'row', alignItems: 'center' },
   numCell:    { flex: 1, alignItems: 'center', gap: 4 },
   numDivider: { width: 1, height: 42, backgroundColor: Colors.border },
   numVal:     { fontSize: 27, fontWeight: '800', color: Colors.textPrimary, lineHeight: 31 },
   numLabel:   { fontSize: 10, fontWeight: '600', color: Colors.textSecondary },
 
-  // ── Segment bar ───────────────────────────────────────────────────────────
+  // ── Segment bar ──────────────────────────────────────────────────────────
   segWrap: { gap: 10 },
   segTrack: {
-    flexDirection: 'row',
-    height: 11,
-    borderRadius: 6,
-    overflow: 'hidden',
-    backgroundColor: Colors.background,
+    flexDirection: 'row', height: 11, borderRadius: 6,
+    overflow: 'hidden', backgroundColor: Colors.background,
   },
   segLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -901,51 +762,26 @@ const s = StyleSheet.create({
   legendNum:  { fontSize: 11, fontWeight: '700', color: Colors.textPrimary },
   legendPct:  { fontSize: 10, color: Colors.textLight },
 
-  // ── Meta chips ────────────────────────────────────────────────────────────
+  // ── Chips ────────────────────────────────────────────────────────────────
   chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: Colors.divider,
+    flexDirection: 'row', flexWrap: 'wrap', gap: 8,
+    paddingTop: 4, borderTopWidth: 1, borderTopColor: Colors.divider,
   },
   chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: Colors.background,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: Colors.background, borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 5,
+    borderWidth: 1, borderColor: Colors.border,
   },
   chipText: { fontSize: 11, color: Colors.textSecondary, fontWeight: '500' },
 
-  // ── Brand bars ────────────────────────────────────────────────────────────
-  brandRow:   { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  brandRank:  { fontSize: 10, fontWeight: '700', color: Colors.textLight, width: 22 },
-  brandName:  { fontSize: 12, fontWeight: '600', color: Colors.textPrimary, width: 74 },
-  brandTrack: {
-    flex: 1,
-    height: 10,
-    backgroundColor: Colors.background,
-    borderRadius: 5,
-    overflow: 'hidden',
-  },
-  brandCount: { fontSize: 12, fontWeight: '700', color: Colors.textPrimary, width: 26, textAlign: 'right' },
-  brandPct:   { fontSize: 10, fontWeight: '600', width: 30, textAlign: 'right' },
+  // ── Unavailable fallback ─────────────────────────────────────────────────
+  unavailableWrap:  { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  unavailableText:  { flex: 1 },
+  unavailableTitle: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  unavailableSub:   { fontSize: 12, color: Colors.textSecondary, marginTop: 3, lineHeight: 17 },
 
-  // ── Info row ──────────────────────────────────────────────────────────────
-  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  infoIcon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  infoContent: { flex: 1 },
-  infoLabel: { fontSize: 14, fontWeight: '600', color: Colors.textPrimary },
-  infoSub:   { fontSize: 11, color: Colors.textSecondary, marginTop: 1 },
-  infoVal:   { fontSize: 22, fontWeight: '800' },
-
-  // ── Promo row ─────────────────────────────────────────────────────────────
+  // ── Promo rows ───────────────────────────────────────────────────────────
   promoRow:   { flexDirection: 'row', alignItems: 'center', gap: 10 },
   promoIcon:  { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   promoLabel: { flex: 1, fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
@@ -954,11 +790,13 @@ const s = StyleSheet.create({
   promoOf:    { fontSize: 12, color: Colors.textSecondary },
   promoPct:   { fontSize: 11, fontWeight: '600' },
 
-  // ── Footer ────────────────────────────────────────────────────────────────
-  footer: {
-    fontSize: 11,
-    color: Colors.textLight,
-    textAlign: 'center',
-    marginTop: 10,
-  },
+  // ── Info row ─────────────────────────────────────────────────────────────
+  infoRow:    { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  infoIcon:   { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  infoContent:{ flex: 1 },
+  infoLabel:  { fontSize: 14, fontWeight: '600', color: Colors.textPrimary },
+  infoSub:    { fontSize: 11, color: Colors.textSecondary, marginTop: 1 },
+  infoVal:    { fontSize: 22, fontWeight: '800' },
+
+  footer: { fontSize: 11, color: Colors.textLight, textAlign: 'center', marginTop: 10 },
 });

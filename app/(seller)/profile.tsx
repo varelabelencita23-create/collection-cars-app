@@ -332,6 +332,7 @@ function ProfileEditModal({
   const [email, setEmail] = useState(initialEmail);
   const [whatsapp, setWhatsapp] = useState(initialWhatsapp);
   const [avatar, setAvatar] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
   const [sourcePicker, setSourcePicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
@@ -374,7 +375,8 @@ function ProfileEditModal({
         name: name.trim(),
         email: email.trim() || undefined,
         whatsappNumber: whatsapp.trim(),
-        avatarUri: avatar?.uri,
+        removeAvatar: removeAvatar || undefined,
+        avatarUri: removeAvatar ? undefined : avatar?.uri,
         avatarType: avatar?.mimeType ?? undefined,
         avatarName: avatar?.fileName ?? 'avatar.jpg',
       });
@@ -388,7 +390,7 @@ function ProfileEditModal({
     }
   };
 
-  const avatarUri = avatar?.uri ?? initialAvatar;
+  const avatarUri = removeAvatar ? undefined : (avatar?.uri ?? initialAvatar);
 
   return (
     <Modal visible animationType="slide" statusBarTranslucent>
@@ -435,6 +437,12 @@ function ProfileEditModal({
               </View>
             </TouchableOpacity>
             <Text style={pm.avatarHint}>Toca para cambiar la foto</Text>
+            {(initialAvatar || avatar) && !removeAvatar ? (
+              <TouchableOpacity onPress={() => { setAvatar(null); setRemoveAvatar(true); }} style={pm.removeAvatarBtn}>
+                <Ionicons name="trash-outline" size={13} color={Colors.error} />
+                <Text style={pm.removeAvatarText}>Eliminar foto</Text>
+              </TouchableOpacity>
+            ) : null}
 
             {/* Nombre */}
             <View style={pm.fieldGroup}>
@@ -562,6 +570,11 @@ const pm = StyleSheet.create({
     borderWidth: 2, borderColor: Colors.surface,
   },
   avatarHint: { fontSize: 12, color: Colors.textSecondary, textAlign: 'center', marginTop: -4 },
+  removeAvatarBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    alignSelf: 'center', paddingVertical: 4, paddingHorizontal: 10,
+  },
+  removeAvatarText: { fontSize: 12, color: Colors.error, fontWeight: '600' },
 
   fieldGroup: { gap: 6 },
   label: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },

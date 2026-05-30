@@ -11,6 +11,14 @@ export interface AdminSeller {
   createdAt: string;
 }
 
+export interface AdminUser {
+  _id: string;
+  name: string;
+  email: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
 export const usersService = {
   updateMe: async (params: {
     name?: string;
@@ -20,12 +28,14 @@ export const usersService = {
     avatarUri?: string;
     avatarType?: string;
     avatarName?: string;
+    removeAvatar?: boolean;
   }): Promise<User> => {
     const fd = new FormData();
     if (params.name !== undefined) fd.append('name', params.name);
     if (params.email !== undefined) fd.append('email', params.email);
     if (params.phone !== undefined) fd.append('phone', params.phone);
     if (params.whatsappNumber !== undefined) fd.append('whatsappNumber', params.whatsappNumber);
+    if (params.removeAvatar) fd.append('removeAvatar', 'true');
     if (params.avatarUri) {
       fd.append('avatar', {
         uri: params.avatarUri,
@@ -44,6 +54,24 @@ export const usersService = {
   getSellers: async (): Promise<AdminSeller[]> => {
     const { data } = await api.get<{ success: boolean; sellers: AdminSeller[] }>('/users/sellers');
     return data.sellers ?? [];
+  },
+
+  getAdmins: async (): Promise<AdminUser[]> => {
+    const { data } = await api.get<{ success: boolean; admins: AdminUser[] }>('/users/admins');
+    return data.admins ?? [];
+  },
+
+  /**
+   * Returns the total count of registered buyers from the real MongoDB collection.
+   * Returns null on network or auth error so callers can degrade gracefully.
+   */
+  getBuyerCount: async (): Promise<number | null> => {
+    try {
+      const { data } = await api.get<{ success: boolean; total: number }>('/users/buyers');
+      return typeof data.total === 'number' ? data.total : null;
+    } catch {
+      return null;
+    }
   },
 
   // Toggles isActive for any user (buyers, sellers, admins)

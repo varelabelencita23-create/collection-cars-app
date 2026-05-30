@@ -18,6 +18,10 @@ import {
   ActivityIndicator,
   Dimensions,
 } from 'react-native';
+import DraggableFlatList, {
+  ScaleDecorator,
+  RenderItemParams,
+} from 'react-native-draggable-flatlist';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +31,7 @@ import { LoadingSpinner } from '../components/ui/LoadingSpinner';
 import { ImagePickerSheet } from '../components/ui/ImagePickerSheet';
 import { productsService, Product } from '../services/products.service';
 import { brandsService, Brand } from '../services/brands.service';
+import { optimizeCloudinaryUrl } from '../utils/cloudinary';
 import { formatPrice } from '../utils/formatPrice';
 import { useAuthStore } from '../store/authStore';
 import { extractApiError } from '../utils/extractApiError';
@@ -259,7 +264,7 @@ function EditProductModal({
               <View style={em.photosRow}>
                 {keptImages.map((uri, i) => (
                   <View key={uri} style={em.photoThumb}>
-                    <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    <Image source={{ uri: optimizeCloudinaryUrl(uri, 200) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                     <TouchableOpacity
                       style={em.photoRemoveBtn}
                       onPress={() => setKeptImages(prev => prev.filter((_, idx) => idx !== i))}
@@ -542,10 +547,16 @@ function ProductItem({
   item,
   onEdit,
   onDelete,
+  reorderMode,
+  drag,
+  isActive,
 }: {
   item: Product;
   onEdit: (p: Product) => void;
   onDelete: (p: Product) => void;
+  reorderMode: boolean;
+  drag?: () => void;
+  isActive?: boolean;
 }) {
   const raw = item as any;
   const displayName = item.title?.trim() || raw.model?.trim() || 'Sin nombre';
@@ -554,15 +565,29 @@ function ProductItem({
   const stock = raw.stock ?? item.stock ?? 0;
 
   return (
-    <View style={styles.item}>
+    <View style={[styles.item, isActive && styles.itemDragging]}>
+      {reorderMode ? (
+        <TouchableOpacity
+          onPressIn={drag}
+          style={styles.dragHandle}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          activeOpacity={0.6}
+        >
+          <Ionicons name="reorder-two-outline" size={22} color={Colors.textLight} />
+        </TouchableOpacity>
+      ) : null}
       <TouchableOpacity
         style={styles.itemPressable}
-        onPress={() => router.push(`/product/${item._id}` as any)}
-        activeOpacity={0.75}
+        onPress={() => !reorderMode && router.push(`/product/${item._id}` as any)}
+        activeOpacity={reorderMode ? 1 : 0.75}
       >
         <View style={styles.itemImgWrap}>
           {item.images?.[0] ? (
-            <Image source={{ uri: item.images[0] }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <Image
+              source={{ uri: optimizeCloudinaryUrl(item.images[0], 160) }}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+            />
           ) : (
             <Ionicons name="car-sport-outline" size={24} color={Colors.border} />
           )}
@@ -575,20 +600,24 @@ function ProductItem({
           </Text>
         </View>
       </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.actionBtn}
-        onPress={() => onEdit(item)}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      >
-        <Ionicons name="pencil-outline" size={18} color={Colors.headerBg} />
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={[styles.actionBtn, styles.actionBtnDanger]}
-        onPress={() => onDelete(item)}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      >
-        <Ionicons name="trash-outline" size={18} color={Colors.error} />
-      </TouchableOpacity>
+      {!reorderMode ? (
+        <>
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => onEdit(item)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="pencil-outline" size={18} color={Colors.headerBg} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.actionBtnDanger]}
+            onPress={() => onDelete(item)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="trash-outline" size={18} color={Colors.error} />
+          </TouchableOpacity>
+        </>
+      ) : null}
     </View>
   );
 }
@@ -609,6 +638,10 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
+  // Reorder mode state
+  const [reorderMode, setReorderMode] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError(null);
@@ -625,7 +658,11 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    load();
+    // Exit reorder mode when screen regains focus
+    setReorderMode(false);
+  }, [load]));
 
   useEffect(() => {
     brandsService.getAll().then(setBrands).catch((err) => { console.warn('[MyProducts] brands load failed:', err); });
@@ -695,6 +732,106 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
     );
   };
 
+  const handleDragEnd = ({ data }: { data: Product[] }) => {
+    setProducts(data);
+  };
+
+  const handleSaveOrder = async () => {
+    setSavingOrder(true);
+    try {
+      const items = products.map((p, i) => ({ _id: p._id, displayOrder: i }));
+      await productsService.reorderProducts(items);
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      setReorderMode(false);
+      Alert.alert('¡Orden guardado!', 'El orden de tus productos fue actualizado.');
+    } catch (err) {
+      console.error('[MyProducts] reorder failed:', err);
+      Alert.alert('No se pudo guardar el orden', extractApiError(err));
+    } finally {
+      setSavingOrder(false);
+    }
+  };
+
+  const handleCancelReorder = () => {
+    setReorderMode(false);
+    load(); // restore original order from backend
+  };
+
+  const renderDraggableItem = useCallback(
+    ({ item, drag, isActive }: RenderItemParams<Product>) => (
+      <ScaleDecorator>
+        <ProductItem
+          item={item}
+          onEdit={setEditingProduct}
+          onDelete={handleDelete}
+          reorderMode={reorderMode}
+          drag={drag}
+          isActive={isActive}
+        />
+        <View style={styles.separator} />
+      </ScaleDecorator>
+    ),
+    [reorderMode]
+  );
+
+  const renderStaticItem = useCallback(
+    ({ item }: { item: Product }) => (
+      <>
+        <ProductItem
+          item={item}
+          onEdit={setEditingProduct}
+          onDelete={handleDelete}
+          reorderMode={false}
+        />
+        <View style={styles.separator} />
+      </>
+    ),
+    []
+  );
+
+  const listHeader = total > 0 ? (
+    <View style={styles.listHeaderWrap}>
+      {/* Reorder entry — visible only in normal mode with 2+ products */}
+      {!reorderMode && products.length > 1 ? (
+        <TouchableOpacity
+          style={styles.reorderEntryBtn}
+          onPress={() => setReorderMode(true)}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="swap-vertical-outline" size={16} color={Colors.primaryMid} />
+          <Text style={styles.reorderEntryText}>Reordenar productos</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {/* Counter + bulk delete row */}
+      <View style={styles.listHeader}>
+        <View style={styles.totalChip}>
+          <Ionicons name="cube-outline" size={13} color={Colors.textSecondary} />
+          <Text style={styles.totalText}>
+            {total} producto{total !== 1 ? 's' : ''} publicado{total !== 1 ? 's' : ''}
+          </Text>
+        </View>
+        {!reorderMode ? (
+          <TouchableOpacity
+            style={[styles.bulkDeleteBtn, bulkDeleting && styles.bulkDeleteBtnDisabled]}
+            onPress={handleBulkDelete}
+            disabled={bulkDeleting}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            {bulkDeleting ? (
+              <ActivityIndicator size="small" color={Colors.error} />
+            ) : (
+              <>
+                <Ionicons name="trash-outline" size={14} color={Colors.error} />
+                <Text style={styles.bulkDeleteText}>Eliminar todos</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    </View>
+  ) : null;
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar backgroundColor={Colors.headerBg} barStyle="light-content" />
@@ -728,14 +865,46 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
           </TouchableOpacity>
         )}
         <Text style={styles.headerTitle}>Mis Productos</Text>
-        <TouchableOpacity
-          style={styles.addBtn}
-          onPress={() => router.push(addRoute as any)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Ionicons name="add" size={24} color={Colors.accent} />
-        </TouchableOpacity>
+        {!reorderMode ? (
+          <TouchableOpacity
+            style={styles.addBtn}
+            onPress={() => router.push(addRoute as any)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="add" size={24} color={Colors.accent} />
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.addBtn} />
+        )}
       </View>
+
+      {/* Reorder mode action bar */}
+      {reorderMode ? (
+        <View style={styles.reorderBar}>
+          <TouchableOpacity
+            style={styles.reorderCancelBtn}
+            onPress={handleCancelReorder}
+            disabled={savingOrder}
+          >
+            <Text style={styles.reorderCancelText}>Cancelar</Text>
+          </TouchableOpacity>
+          <View style={styles.reorderHint}>
+            <Ionicons name="reorder-two-outline" size={15} color={Colors.textSecondary} />
+            <Text style={styles.reorderHintText}>Arrastra para reordenar</Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.reorderSaveBtn, savingOrder && { opacity: 0.6 }]}
+            onPress={handleSaveOrder}
+            disabled={savingOrder}
+          >
+            {savingOrder ? (
+              <ActivityIndicator size="small" color={Colors.primaryDark} />
+            ) : (
+              <Text style={styles.reorderSaveText}>Guardar</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {loading ? (
         <LoadingSpinner fullscreen />
@@ -748,6 +917,24 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
             <Text style={styles.retryText}>Reintentar</Text>
           </TouchableOpacity>
         </View>
+      ) : reorderMode ? (
+        <DraggableFlatList
+          data={products}
+          keyExtractor={p => p._id}
+          onDragEnd={handleDragEnd}
+          renderItem={renderDraggableItem}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 80 }]}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="cube-outline" size={64} color={Colors.border} />
+              <Text style={styles.emptyTitle}>Sin productos publicados</Text>
+              <Text style={styles.emptySubtitle}>
+                Publica tu primer coleccionable y comienza a vender.
+              </Text>
+            </View>
+          }
+        />
       ) : (
         <FlatList
           data={products}
@@ -762,41 +949,8 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
               colors={[Colors.accent]}
             />
           }
-          ListHeaderComponent={
-            total > 0 ? (
-              <View style={styles.listHeader}>
-                <View style={styles.totalChip}>
-                  <Ionicons name="cube-outline" size={13} color={Colors.textSecondary} />
-                  <Text style={styles.totalText}>
-                    {total} producto{total !== 1 ? 's' : ''} publicado{total !== 1 ? 's' : ''}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={[styles.bulkDeleteBtn, bulkDeleting && styles.bulkDeleteBtnDisabled]}
-                  onPress={handleBulkDelete}
-                  disabled={bulkDeleting}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  {bulkDeleting ? (
-                    <ActivityIndicator size="small" color={Colors.error} />
-                  ) : (
-                    <>
-                      <Ionicons name="trash-outline" size={14} color={Colors.error} />
-                      <Text style={styles.bulkDeleteText}>Eliminar todos</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              </View>
-            ) : null
-          }
-          renderItem={({ item }) => (
-            <ProductItem
-              item={item}
-              onEdit={setEditingProduct}
-              onDelete={handleDelete}
-            />
-          )}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ListHeaderComponent={listHeader}
+          renderItem={renderStaticItem}
           ListEmptyComponent={
             <View style={styles.empty}>
               <Ionicons name="cube-outline" size={64} color={Colors.border} />
@@ -833,11 +987,14 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingTop: 12 },
   separator: { height: 1, backgroundColor: Colors.divider, marginHorizontal: 0 },
 
+  listHeaderWrap: {
+    gap: 10,
+    marginBottom: 12,
+  },
   listHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
   },
   totalChip: {
     flexDirection: 'row',
@@ -865,6 +1022,48 @@ const styles = StyleSheet.create({
   bulkDeleteBtnDisabled: { opacity: 0.5 },
   bulkDeleteText: { fontSize: 12, fontWeight: '700', color: Colors.error },
 
+  // Reorder mode
+  reorderBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  reorderCancelBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  reorderCancelText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
+  reorderHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  reorderHintText: { fontSize: 12, color: Colors.textSecondary },
+  reorderSaveBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: Colors.accent,
+  },
+  reorderSaveText: { fontSize: 13, fontWeight: '700', color: Colors.primaryDark },
+
+  // Drag handle
+  dragHandle: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 4,
+  },
+
   item: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -872,6 +1071,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     gap: 10,
+  },
+  itemDragging: {
+    backgroundColor: '#FFFBEB',
+    shadowColor: Colors.primaryDark,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 6,
   },
   itemImgWrap: {
     width: 60,
@@ -901,6 +1108,23 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   actionBtnDanger: { backgroundColor: '#FFF0F0', borderColor: '#FFCDD2' },
+
+  // Reorder entry button (footer)
+  reorderEntryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 16,
+    marginBottom: 8,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderStyle: 'dashed',
+  },
+  reorderEntryText: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
 
   errorState: {
     flex: 1,

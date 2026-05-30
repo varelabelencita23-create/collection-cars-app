@@ -81,6 +81,7 @@ export default function ProfileScreen() {
   const [editEmail, setEditEmail] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editAvatar, setEditAvatar] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showPickerSheet, setShowPickerSheet] = useState(false);
   const [suggestionVisible, setSuggestionVisible] = useState(false);
@@ -119,6 +120,7 @@ export default function ProfileScreen() {
     setEditEmail(user?.email ?? '');
     setEditPhone(user?.phone ?? '');
     setEditAvatar(null);
+    setRemoveAvatar(false);
     setEditVisible(true);
   };
 
@@ -163,7 +165,8 @@ export default function ProfileScreen() {
         name: editName.trim(),
         email: editEmail.trim() || undefined,
         phone: editPhone.trim() || undefined,
-        avatarUri: editAvatar?.uri,
+        removeAvatar: removeAvatar || undefined,
+        avatarUri: removeAvatar ? undefined : editAvatar?.uri,
         avatarType: editAvatar?.mimeType ?? undefined,
         avatarName: editAvatar?.fileName ?? 'avatar.jpg',
       });
@@ -183,7 +186,7 @@ export default function ProfileScreen() {
   const memberSince = formatMemberSince(user?.createdAt);
   const sellerStatus = user?.sellerStatus;
 
-  const currentAvatarUri = editAvatar ? editAvatar.uri : (user?.avatar ?? null);
+  const currentAvatarUri = removeAvatar ? null : (editAvatar ? editAvatar.uri : (user?.avatar ?? null));
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -268,6 +271,12 @@ export default function ProfileScreen() {
               </View>
             </TouchableOpacity>
             <Text style={styles.avatarPickerHint}>Toca para cambiar la foto</Text>
+            {(user?.avatar || editAvatar) && !removeAvatar ? (
+              <TouchableOpacity onPress={() => { setEditAvatar(null); setRemoveAvatar(true); }} style={styles.removeAvatarBtn}>
+                <Ionicons name="trash-outline" size={13} color={Colors.error} />
+                <Text style={styles.removeAvatarText}>Eliminar foto</Text>
+              </TouchableOpacity>
+            ) : null}
 
             <Text style={styles.inputLabel}>Nombre</Text>
             <TextInput
@@ -727,6 +736,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: -6,
   },
+  removeAvatarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+  },
+  removeAvatarText: { fontSize: 12, color: Colors.error, fontWeight: '600' },
   inputLabel: { fontSize: 13, fontWeight: '600', color: Colors.textSecondary },
   inputField: {
     height: 50,

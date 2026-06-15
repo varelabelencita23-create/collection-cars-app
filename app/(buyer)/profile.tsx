@@ -161,10 +161,11 @@ export default function ProfileScreen() {
     }
     setSaving(true);
     try {
+      const cleanPhone = editPhone.trim() ? editPhone.replace(/\D/g, '') : undefined;
       const updated = await usersService.updateMe({
         name: editName.trim(),
         email: editEmail.trim() || undefined,
-        phone: editPhone.trim() || undefined,
+        phone: cleanPhone,
         removeAvatar: removeAvatar || undefined,
         avatarUri: removeAvatar ? undefined : editAvatar?.uri,
         avatarType: editAvatar?.mimeType ?? undefined,
@@ -358,7 +359,7 @@ export default function ProfileScreen() {
               </View>
             )}
             <View style={styles.avatarEditBadge}>
-              <Ionicons name="pencil" size={11} color={Colors.textPrimary} />
+              <Ionicons name="pencil" size={22} color={Colors.textPrimary} />
             </View>
           </TouchableOpacity>
 
@@ -498,16 +499,21 @@ const styles = StyleSheet.create({
   },
   avatarEditBadge: {
     position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: Colors.accent,
+    bottom: -4,
+    right: -4,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFD54F',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: Colors.headerBg,
+    borderWidth: 3,
+    borderColor: '#000',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
   },
   avatar: {
     width: 80,

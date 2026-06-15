@@ -161,4 +161,9 @@ export const productsService = {
   reorderProducts: async (items: Array<{ _id: string; displayOrder: number }>): Promise<void> => {
     await api.patch('/products/reorder', { items });
   },
+
+  getCount: async (): Promise<number> => {
+    const { data } = await api.get<{ success: boolean; total: number }>('/products/count');
+    return typeof data.total === 'number' ? data.total : 0;
+  },
 };

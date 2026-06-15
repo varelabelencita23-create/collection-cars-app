@@ -203,43 +203,55 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
 
+
   // ── Header ──────────────────────────────────────────────────────────────────
   header: {
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-    paddingTop: 4,
+    paddingHorizontal: 18,
+    paddingBottom: 16,
+    paddingTop: 12,
+    minHeight: 72,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(196,162,74,0.12)',
   },
+
   headerContent: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 46,
   },
+
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 12,
   },
+
   accentBar: {
-    width: 3,
-    height: 22,
-    borderRadius: 2,
+    width: 4,
+    height: 24,
+    borderRadius: 4,
     backgroundColor: Colors.accent,
+    marginRight: 10,
   },
+
   headerTitle: {
-    fontSize: 20,
+    flexShrink: 1,
+    fontSize: 22,
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: -0.3,
   },
+
   headerBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(196,162,74,0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(196,162,74,0.30)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(196,162,74,0.18)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(196,162,74,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },

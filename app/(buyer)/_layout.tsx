@@ -73,7 +73,7 @@ const tabItemStyles = StyleSheet.create({
     width: 20,
     height: 2.5,
     borderRadius: 1.5,
-    backgroundColor: Colors.accent,
+    backgroundColor: Colors.white,
   },
 });
 
@@ -139,6 +139,7 @@ export default function BuyerLayout() {
           fontSize: 11,
           fontWeight: '600',
           marginBottom: 2,
+          color: Colors.white,
         },
       }}
     >

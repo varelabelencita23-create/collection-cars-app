@@ -1,55 +1,62 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState, useCallback, useEffect } from 'react';
 import { productsService, Product, ProductFilters, ProductsResponse } from '../services/products.service';
 
 export function useProducts(initialFilters: Omit<ProductFilters, 'page'> = {}) {
   const [filters, setFiltersState] = useState<Omit<ProductFilters, 'page'>>(initialFilters);
+  const [page, setPage] = useState(1);
 
   const {
     data,
     isLoading,
     isFetching,
-    isFetchingNextPage,
     error,
     refetch,
-    fetchNextPage,
-    hasNextPage,
-  } = useInfiniteQuery({
-    queryKey: ['products', filters],
-    queryFn: ({ pageParam }) =>
-      productsService.getAll({ ...filters, page: pageParam }),
-    initialPageParam: 1,
-    getNextPageParam: (lastPage: ProductsResponse) =>
-      lastPage.page < lastPage.pages ? lastPage.page + 1 : undefined,
-    staleTime: 2 * 60 * 1000, // 2 min — fresh enough without hammering the API on every navigation
+  } = useQuery({
+    queryKey: ['products', filters, page],
+    queryFn: () => productsService.getAll({ ...filters, page }),
+    staleTime: 2 * 60 * 1000,
+    // Keep previous page data visible while the new page loads (no blank flash)
+    placeholderData: (prev: ProductsResponse | undefined) => prev,
   });
 
-  const products = data?.pages.flatMap((p) => p.products) ?? [];
-  const total = data?.pages[data.pages.length - 1]?.total ?? 0;
+  const products = data?.products ?? [];
+  const total   = data?.total   ?? 0;
+  const pages   = data?.pages   ?? 0;
 
   const refresh = useCallback(async () => {
     await refetch();
   }, [refetch]);
 
-  const fetchMore = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const goToPage = useCallback((p: number) => {
+    setPage(p);
+  }, []);
 
   return {
     products,
     total,
-    loading: isLoading,
-    refreshing: isFetching && !isLoading && !isFetchingNextPage,
-    loadingMore: isFetchingNextPage,
-    hasMore: hasNextPage ?? false,
-    error: error ? 'No se pudieron cargar los productos.' : null,
-    refetch: () => { refetch(); },
+    pages,
+    page,
+    loading:    isLoading,
+    refreshing: isFetching && !isLoading,
+    error:      error ? 'No se pudieron cargar los productos.' : null,
+    refetch:    () => { refetch(); },
     refresh,
-    fetchMore,
-    setFilters: (f: Partial<Omit<ProductFilters, 'page'>>) =>
-      setFiltersState((prev) => ({ ...prev, ...f })),
+    goToPage,
+    /**
+     * Update query filters.
+     * @param resetPage – pass false when clearing filters on screen focus so the
+     *                    current page is preserved (navigation persistence).
+     *                    Defaults to true (resets to page 1 when user changes a filter).
+     */
+    setFilters: (f: Partial<Omit<ProductFilters, 'page'>>, resetPage = true) => {
+      setFiltersState(prev => ({ ...prev, ...f }));
+      if (resetPage) setPage(1);
+    },
   };
 }
+
+// ─── Single-product hook (unchanged) ─────────────────────────────────────────
 
 async function fetchProductWithRetry(
   fn: () => Promise<Product>,

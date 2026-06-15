@@ -14,12 +14,19 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as SplashScreen from 'expo-splash-screen';
 import { useAuthStore } from '../src/store/authStore';
 import { Colors } from '../src/constants/colors';
+// import MaintenanceScreen from './maintenance';
+// const MAINTENANCE_MODE = true;
 
 const { width, height } = Dimensions.get('window');
 const ICON_SIZE = Math.min(width * 0.38, 148);
 const BORDER    = Math.round(ICON_SIZE * 0.052);
 
 export default function SplashAnimationScreen() {
+
+  // if (MAINTENANCE_MODE) {
+  //   return <MaintenanceScreen />;
+  // }
+
   // Parallax layer 0 — bg glow (travels most, deepest illusion of depth)
   const glowOpacity = useRef(new Animated.Value(0)).current;
   const glowTransY  = useRef(new Animated.Value(32)).current;

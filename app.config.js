@@ -41,6 +41,11 @@ module.exports = ({ config }) => ({
   ios: {
     supportsTablet: true,
     bundleIdentifier: 'com.carsapp.collection',
+    infoPlist: {
+      LSApplicationQueriesSchemes: [
+        'whatsapp'
+      ]
+    }
   },
   android: {
     adaptiveIcon: {
@@ -51,6 +56,19 @@ module.exports = ({ config }) => ({
     predictiveBackGestureEnabled: false,
     package: 'com.carcollection.app',
     versionCode: 1,
+    intentFilters: [
+      {
+        action: 'VIEW',
+        data: {
+          scheme: 'https',
+          host: 'wa.me'
+        },
+        category: [
+          'BROWSABLE',
+          'DEFAULT'
+        ]
+      }
+    ]
   },
   web: {
     favicon: './assets/favicon.png',

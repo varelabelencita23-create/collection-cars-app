@@ -25,7 +25,7 @@ export function useAdminNotifications(): AdminNotifications {
 
   const { data: reportsData = [] } = useQuery({
     queryKey: ['adminReports'],
-    queryFn: reportsService.getAll,
+    queryFn: () => reportsService.getAll(),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });

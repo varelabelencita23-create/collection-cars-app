@@ -496,8 +496,15 @@ export default function BrandsScreen() {
   const handleSaveOrder = async () => {
     setSavingOrder(true);
     try {
-      await Promise.all(brands.map((b, i) => brandsService.reorder(b._id, i)));
+      // Save displayedBrands (the currently visible order: A-Z, Z-A or custom)
+      // Using bulk endpoint — one request instead of N individual calls
+      await brandsService.reorderBulk(
+        displayedBrands.map((b, i) => ({ _id: b._id, order: i }))
+      );
       queryClient.invalidateQueries({ queryKey: ['brands'] });
+      // Reload local state from DB so the displayed order reflects what was saved
+      await loadBrands();
+      setSortMode('custom');
       setOrderDirty(false);
     } catch {
       Alert.alert('Error', 'No se pudo guardar el orden.');
@@ -635,8 +642,8 @@ export default function BrandsScreen() {
         />
       )}
 
-      {/* Save order button — rendered last so it appears above FlatList on Android */}
-      {sortMode === 'custom' && orderDirty && (
+      {/* Save order button — always visible when there are brands, in any sort mode */}
+      {brands.length > 0 && (
         <View style={[styles.saveOrderContainer, { bottom: insets.bottom + 16 }]}>
           <TouchableOpacity
             style={[styles.saveOrderBtn, savingOrder && { opacity: 0.65 }]}
@@ -649,7 +656,11 @@ export default function BrandsScreen() {
             ) : (
               <>
                 <Ionicons name="save-outline" size={20} color={ADMIN_BG} />
-                <Text style={styles.saveOrderText}>Guardar orden</Text>
+                <Text style={styles.saveOrderText}>
+                  {sortMode === 'az' ? 'Guardar orden A-Z'
+                    : sortMode === 'za' ? 'Guardar orden Z-A'
+                    : 'Guardar orden'}
+                </Text>
               </>
             )}
           </TouchableOpacity>

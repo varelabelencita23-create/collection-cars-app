@@ -258,6 +258,116 @@ const sv = StyleSheet.create({
   storeBtnText: { fontSize: 15, fontWeight: '700', color: Colors.textPrimary },
 });
 
+// ─── Pagination ────────────────────────────────────────────────────────────────
+
+function pageChips(current: number, total: number): Array<number | '...'> {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  if (current <= 4) return [1, 2, 3, 4, 5, '...', total];
+  if (current >= total - 3) return [1, '...', total - 4, total - 3, total - 2, total - 1, total];
+  return [1, '...', current - 1, current, current + 1, '...', total];
+}
+
+function PaginationBar({
+  page, pages, total, loading, onPage,
+}: {
+  page: number; pages: number; total: number; loading: boolean;
+  onPage: (p: number) => void;
+}) {
+  if (pages <= 1 && total === 0) return null;
+
+  const limit  = 20;
+  const from   = total === 0 ? 0 : (page - 1) * limit + 1;
+  const to     = Math.min(page * limit, total);
+  const chips  = pages > 1 ? pageChips(page, pages) : [];
+
+  return (
+    <View style={pg.wrap}>
+      {loading && (
+        <ActivityIndicator size="small" color={Colors.primary} style={{ marginBottom: 6 }} />
+      )}
+      {pages > 1 && (
+        <View style={pg.row}>
+          <TouchableOpacity
+            style={[pg.arrow, page === 1 && pg.arrowDisabled]}
+            onPress={() => onPage(page - 1)}
+            disabled={page === 1}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="chevron-back" size={18}
+              color={page === 1 ? Colors.textLight : Colors.textPrimary} />
+          </TouchableOpacity>
+
+          {chips.map((c, i) =>
+            c === '...' ? (
+              <Text key={`e${i}`} style={pg.ellipsis}>…</Text>
+            ) : (
+              <TouchableOpacity
+                key={c}
+                style={[pg.chip, c === page && pg.chipActive]}
+                onPress={() => c !== page && onPage(c as number)}
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+              >
+                <Text style={[pg.chipText, c === page && pg.chipTextActive]}>{c}</Text>
+              </TouchableOpacity>
+            )
+          )}
+
+          <TouchableOpacity
+            style={[pg.arrow, page === pages && pg.arrowDisabled]}
+            onPress={() => onPage(page + 1)}
+            disabled={page === pages}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="chevron-forward" size={18}
+              color={page === pages ? Colors.textLight : Colors.textPrimary} />
+          </TouchableOpacity>
+        </View>
+      )}
+      {total > 0 && (
+        <Text style={pg.range}>{from}–{to} de {total} artículos</Text>
+      )}
+    </View>
+  );
+}
+
+const pg = StyleSheet.create({
+  wrap: {
+    alignItems: 'center',
+    paddingVertical: 20,
+    paddingHorizontal: SPACING,
+    gap: 10,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  arrow: {
+    width: 36, height: 36, borderRadius: 10,
+    backgroundColor: Colors.surface,
+    borderWidth: 1.5, borderColor: Colors.borderLight,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  arrowDisabled: { opacity: 0.35 },
+  chip: {
+    minWidth: 36, height: 36, borderRadius: 10,
+    paddingHorizontal: 8,
+    backgroundColor: Colors.surface,
+    borderWidth: 1.5, borderColor: Colors.borderLight,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  chipActive: {
+    backgroundColor: Colors.primaryDark,
+    borderColor: Colors.primaryDark,
+  },
+  chipText: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
+  chipTextActive: { color: Colors.white, fontWeight: '700' },
+  ellipsis: { fontSize: 13, color: Colors.textLight, paddingHorizontal: 2 },
+  range: { fontSize: 11, color: Colors.textSecondary, fontWeight: '500' },
+});
+
 // ──────────────────────────────────────────────────────────────────────────────
 
 interface Props {
@@ -289,7 +399,7 @@ export default function HomeScreen({ profileRoute }: Props) {
 
   const { user } = useAuthStore();
   const queryClient = useQueryClient();
-  const { products, loading: prodLoading, refreshing, refresh, setFilters, fetchMore, loadingMore } = useProducts();
+  const { products, loading: prodLoading, refreshing, refresh, setFilters, page, pages, total, goToPage } = useProducts();
   const { brands, loading: brandsLoading } = useBrands();
   const { favoriteIds, toggleFavorite } = useContext(FavoritesContext);
 
@@ -300,10 +410,9 @@ export default function HomeScreen({ profileRoute }: Props) {
       setSelectedBrand(FILTER_ALL);
       setActiveFilters({ priceMin: undefined, priceMax: undefined, sortBy: 'recent', minRating: 0 });
       if (searchTimer.current) clearTimeout(searchTimer.current);
-      // setFilters is intentionally omitted from deps — its internal setter uses
-      // a functional update (prev =>) so it's always safe to call even if captured
-      // from an earlier render.
-      setFilters({ search: undefined, brand: undefined, minRating: undefined });
+      // resetPage=false: preserve the current page when returning from product detail.
+      // Page only resets to 1 when the user actively changes a filter/search/brand.
+      setFilters({ search: undefined, brand: undefined, minRating: undefined }, false);
 
       queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['promotions'] });
@@ -313,6 +422,7 @@ export default function HomeScreen({ profileRoute }: Props) {
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bannerFlatRef = useRef<any>(null);
   const bannerAutoRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const productListRef = useRef<any>(null);
 
   useEffect(() => {
     return () => { if (searchTimer.current) clearTimeout(searchTimer.current); };
@@ -643,9 +753,9 @@ export default function HomeScreen({ profileRoute }: Props) {
           <View style={styles.sectionAccentBar} />
           <SectionTitle>Productos</SectionTitle>
         </View>
-        {productList.length > 0 && (
+        {total > 0 && (
           <View style={styles.productCountBadge}>
-            <Text style={styles.productCountText}>{productList.length} artículos</Text>
+            <Text style={styles.productCountText}>{total} artículos</Text>
           </View>
         )}
       </View>
@@ -837,7 +947,8 @@ export default function HomeScreen({ profileRoute }: Props) {
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <FlatList
-          data={prodLoading ? [] : productList}
+          ref={productListRef}
+          data={prodLoading && !products.length ? [] : productList}
           keyExtractor={item => item._id}
           numColumns={2}
           columnWrapperStyle={styles.productRow}
@@ -848,8 +959,6 @@ export default function HomeScreen({ profileRoute }: Props) {
           windowSize={8}
           initialNumToRender={6}
           ListHeaderComponent={ListHeader}
-          onEndReached={fetchMore}
-          onEndReachedThreshold={0.3}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -859,11 +968,16 @@ export default function HomeScreen({ profileRoute }: Props) {
             />
           }
           ListFooterComponent={
-            loadingMore ? (
-              <View style={styles.footerLoader}>
-                <ActivityIndicator size="small" color={Colors.primary} />
-              </View>
-            ) : null
+            <PaginationBar
+              page={page}
+              pages={pages}
+              total={total}
+              loading={prodLoading && products.length > 0}
+              onPage={p => {
+                goToPage(p);
+                productListRef.current?.scrollToOffset({ offset: 0, animated: true });
+              }}
+            />
           }
           renderItem={({ item }) => (
             <ProductCard

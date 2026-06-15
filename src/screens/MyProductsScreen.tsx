@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   View,
@@ -30,7 +30,8 @@ import { Colors } from '../constants/colors';
 import { LoadingSpinner } from '../components/ui/LoadingSpinner';
 import { ImagePickerSheet } from '../components/ui/ImagePickerSheet';
 import { productsService, Product } from '../services/products.service';
-import { brandsService, Brand } from '../services/brands.service';
+import { Brand } from '../services/brands.service';
+import { useBrands } from '../hooks/useBrands';
 import { optimizeCloudinaryUrl } from '../utils/cloudinary';
 import { formatPrice } from '../utils/formatPrice';
 import { useAuthStore } from '../store/authStore';
@@ -108,6 +109,42 @@ function EditProductModal({
   const currentBrandLabel = selectedBrand
     ? (selectedBrand.isSystemBrand ? 'Otra marca / No está en la lista' : selectedBrand.name)
     : raw.brand?.name ?? (typeof raw.brand === 'string' ? raw.brand : 'Selecciona una marca');
+
+  const initialBrandId = typeof raw.brand === 'object' ? raw.brand?._id : raw.brand;
+
+  const formHasChanges = () =>
+    title !== (product.title ?? '') ||
+    model !== (raw.model ?? '') ||
+    priceStr !== String(raw.price ?? '') ||
+    stockStr !== String(raw.stock ?? 1) ||
+    description !== (raw.description ?? product.description ?? '') ||
+    selectedBrand?._id !== initialBrandId ||
+    newPhotos.length > 0 ||
+    keptImages.length !== (product.images ?? []).length;
+
+  const resetToOriginal = () => {
+    setTitle(product.title ?? '');
+    setModel(raw.model ?? '');
+    setPriceStr(String(raw.price ?? ''));
+    setStockStr(String(raw.stock ?? 1));
+    setDescription(raw.description ?? product.description ?? '');
+    setSelectedBrand(brands.find(b => b._id === initialBrandId) ?? null);
+    setKeptImages(product.images ?? []);
+    setNewPhotos([]);
+    setError(null);
+  };
+
+  const handleCancel = () => {
+    if (!formHasChanges()) return;
+    Alert.alert(
+      'Descartar cambios',
+      '¿Descartás los cambios realizados? El producto volverá a sus valores originales.',
+      [
+        { text: 'Seguir editando', style: 'cancel' },
+        { text: 'Descartar', style: 'destructive', onPress: resetToOriginal },
+      ],
+    );
+  };
 
   const handleSubmit = async () => {
     if (!title.trim()) { setError('El modelo es obligatorio.'); return; }
@@ -336,6 +373,16 @@ function EditProductModal({
                 </>
               )}
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[em.cancelBtn, saving && { opacity: 0.65 }]}
+              onPress={handleCancel}
+              disabled={saving}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="refresh-outline" size={16} color={Colors.textSecondary} />
+              <Text style={em.cancelBtnText}>Descartar cambios</Text>
+            </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
@@ -470,6 +517,18 @@ const em = StyleSheet.create({
     elevation: 4,
   },
   submitText: { color: Colors.primaryDark, fontSize: 15, fontWeight: '800' },
+  cancelBtn: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  cancelBtnText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
   overlay: { flex: 1, backgroundColor: Colors.overlay, justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: Colors.surface,
@@ -628,9 +687,9 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
+  const { brands } = useBrands();
   const homeRoute = user?.role === 'admin' ? '/(admin)/home' : '/(seller)/home';
   const [products, setProducts] = useState<Product[]>([]);
-  const [brands, setBrands] = useState<Brand[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -660,13 +719,9 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
 
   useFocusEffect(useCallback(() => {
     load();
-    // Exit reorder mode when screen regains focus
+    queryClient.invalidateQueries({ queryKey: ['brands'] });
     setReorderMode(false);
-  }, [load]));
-
-  useEffect(() => {
-    brandsService.getAll().then(setBrands).catch((err) => { console.warn('[MyProducts] brands load failed:', err); });
-  }, []);
+  }, [load, queryClient]));
 
   const handleDelete = (item: Product) => {
     const raw = item as any;

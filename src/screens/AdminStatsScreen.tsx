@@ -8,7 +8,6 @@ import React, {
   useCallback,
   useEffect,
   useRef,
-  useMemo,
   memo,
 } from 'react';
 import {
@@ -25,7 +24,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
@@ -108,7 +107,7 @@ function useAdminStats() {
         await Promise.allSettled([
           usersService.getBuyerCount(),               // GET /users/buyers (admin)
           usersService.getSellers(),                   // GET /users/sellers (admin)
-          productsService.getAll({ limit: 1, page: 1 }), // total count only
+          productsService.getCount(),                  // GET /products/count — real total, no seller filter
           brandsService.getAll(),                      // for brand count in hero
           reportsService.getAll(),
           offersService.getAllAdmin(),
@@ -135,9 +134,9 @@ function useAdminStats() {
           : null,
       };
 
-      // ── Products — limit=1 returns full total without loading all docs ─────
+      // ── Products — dedicated count endpoint, no seller-status filter ────────
       const totalProducts =
-        productsRes.status === 'fulfilled' ? (productsRes.value.total ?? 0) : 0;
+        productsRes.status === 'fulfilled' ? productsRes.value : 0;
 
       // ── Brands — only need the count for the hero card ────────────────────
       const brandList  = brandsRes.status === 'fulfilled' ? brandsRes.value : [];
@@ -199,7 +198,6 @@ function useAdminStats() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
   return { data, loading, error, refresh: load };
 }
 
@@ -375,6 +373,15 @@ export default function AdminStatsScreen() {
     await refresh();
     setRefreshing(false);
   }, [refresh]);
+
+  // Refresh on focus + poll every 30 s while the screen is visible
+  useFocusEffect(
+    useCallback(() => {
+      refresh();
+      const interval = setInterval(refresh, 30_000);
+      return () => clearInterval(interval);
+    }, [refresh])
+  );
 
   // ── Shared header ─────────────────────────────────────────────────────────
   const headerEl = (

@@ -40,12 +40,13 @@ export function useSellerRequest() {
     try {
       const fd = new FormData();
 
+      const cleanPhone = data.contactPhone.replace(/\D/g, ''); //limpiamos cualquier espacio que pueda romper el numero de wsp
       fd.append('businessName', data.businessName);
       fd.append('description', data.description);
       fd.append('experience', data.experience);
       fd.append('contactName', data.contactName);
       fd.append('contactEmail', data.contactEmail);
-      fd.append('contactPhone', data.contactPhone);
+      fd.append('contactPhone', cleanPhone);
       if (data.instagram?.trim()) fd.append('instagramUrl', data.instagram.trim());
       if (data.facebook?.trim()) fd.append('facebookUrl', data.facebook.trim());
       if (data.tiktok?.trim()) fd.append('tiktokUrl', data.tiktok.trim());

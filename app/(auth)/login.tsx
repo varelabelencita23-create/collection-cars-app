@@ -176,11 +176,20 @@ export default function LoginScreen() {
   const handleLogin = () => { if (validateLogin()) login({ email: loginEmail.trim(), password: loginPassword }); };
   const handleRegister = () => {
     if (validateRegister()) {
+      // 1. Quitamos CUALQUIER carácter que no sea un número del input del usuario
+      const cleanUserPhone = regPhone.replace(/\D/g, '');
+      // 2. Quitamos cualquier carácter no numérico del prefijo del país por seguridad
+      const cleanCallingCode = callingCode.replace(/\D/g, '');
+      // 3. Unimos todo SIN el signo "+" y sin espacios
+      const finalPhone = `+${cleanCallingCode}${cleanUserPhone}`;
+      console.log("PHONE:", finalPhone);
+
+
       register({
         name: regName.trim(),
         email: regEmail.trim(),
         password: regPassword,
-        phone: `+${callingCode}${regPhone.trim()}`,
+        phone: finalPhone,
         role: 'buyer',
       });
     }

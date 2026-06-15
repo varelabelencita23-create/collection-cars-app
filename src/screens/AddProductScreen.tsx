@@ -26,7 +26,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { Colors } from '../constants/colors';
 import { ImagePickerSheet } from '../components/ui/ImagePickerSheet';
 import { productsService } from '../services/products.service';
-import { brandsService, Brand } from '../services/brands.service';
+import { Brand } from '../services/brands.service';
+import { useBrands } from '../hooks/useBrands';
 import { useAuthStore } from '../store/authStore';
 import { extractApiError } from '../utils/extractApiError';
 
@@ -69,8 +70,7 @@ export default function AddProductScreen() {
   const [price, setPrice] = useState('');
   const [stock, setStock] = useState('1');
 
-  const [brands, setBrands] = useState<Brand[]>([]);
-  const [brandsLoading, setBrandsLoading] = useState(false);
+  const { brands, loading: brandsLoading } = useBrands();
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
 
@@ -82,12 +82,8 @@ export default function AddProductScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setBrandsLoading(true);
-      brandsService.getAll()
-        .then(setBrands)
-        .catch((err) => { console.warn('[AddProduct] brands load failed:', err); })
-        .finally(() => setBrandsLoading(false));
-    }, [])
+      queryClient.invalidateQueries({ queryKey: ['brands'] });
+    }, [queryClient])
   );
 
   const inputStyle = (field: string) => [
@@ -145,6 +141,26 @@ export default function AddProductScreen() {
     setError(null);
     setUploadMsg(null);
     setFocused(null);
+  };
+
+  const formHasData = () =>
+    photos.length > 0 ||
+    name.trim().length > 0 ||
+    model.trim().length > 0 ||
+    description.trim().length > 0 ||
+    price.trim().length > 0 ||
+    selectedBrand !== null;
+
+  const handleCancel = () => {
+    if (!formHasData()) { resetForm(); return; }
+    Alert.alert(
+      'Cancelar producto',
+      '¿Descartás los datos ingresados? Esta acción no se puede deshacer.',
+      [
+        { text: 'Seguir editando', style: 'cancel' },
+        { text: 'Descartar', style: 'destructive', onPress: resetForm },
+      ],
+    );
   };
 
   const handleSubmit = async () => {
@@ -385,6 +401,16 @@ export default function AddProductScreen() {
             )}
           </Pressable>
         </Animated.View>
+
+        <TouchableOpacity
+          style={[styles.cancelBtn, submitting && styles.submitBtnDisabled]}
+          onPress={handleCancel}
+          disabled={submitting}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="trash-outline" size={16} color={Colors.textSecondary} />
+          <Text style={styles.cancelBtnText}>Cancelar y limpiar formulario</Text>
+        </TouchableOpacity>
       </ScrollView>
 
       <ImagePickerSheet
@@ -575,6 +601,18 @@ const styles = StyleSheet.create({
   },
   submitBtnDisabled: { opacity: 0.65 },
   submitText: { color: Colors.primaryDark, fontSize: 16, fontWeight: '800' },
+  cancelBtn: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  cancelBtnText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
 
   // ── Brand bottom sheet ────────────────────────────────────────────────────
   overlay: {

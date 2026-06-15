@@ -196,6 +196,57 @@ export function CatalogFormModal({ visible, editing, saving, onClose, onSave }: 
     ]);
   }, []);
 
+  const resetForm = useCallback(() => {
+    if (editing) {
+      setTitle(editing.title);
+      setDescription(editing.description ?? '');
+      setBannerAsset(null);
+      const originalIds = new Set(
+        (editing as unknown as { products?: Array<{ _id: string } | string> }).products
+          ?.map((p) => (typeof p === 'string' ? p : p._id)) ?? []
+      );
+      setSelectedIds(originalIds);
+    } else {
+      setTitle('');
+      setDescription('');
+      setBannerAsset(null);
+      setSelectedIds(new Set());
+    }
+  }, [editing]);
+
+  const formHasData = useCallback(() => {
+    if (editing) {
+      const originalIds = new Set(
+        (editing as unknown as { products?: Array<{ _id: string } | string> }).products
+          ?.map((p) => (typeof p === 'string' ? p : p._id)) ?? []
+      );
+      const sameIds =
+        selectedIds.size === originalIds.size &&
+        [...selectedIds].every((id) => originalIds.has(id));
+      return (
+        title !== editing.title ||
+        description !== (editing.description ?? '') ||
+        bannerAsset !== null ||
+        !sameIds
+      );
+    }
+    return title.trim() !== '' || description.trim() !== '' || bannerAsset !== null || selectedIds.size > 0;
+  }, [editing, title, description, bannerAsset, selectedIds]);
+
+  const handleCancel = useCallback(() => {
+    if (!formHasData()) return;
+    Alert.alert(
+      editing ? 'Descartar cambios' : 'Cancelar catálogo',
+      editing
+        ? '¿Descartás los cambios? El catálogo volverá a sus valores originales.'
+        : '¿Descartás los datos ingresados? Esta acción no se puede deshacer.',
+      [
+        { text: 'Seguir editando', style: 'cancel' },
+        { text: 'Descartar', style: 'destructive', onPress: resetForm },
+      ],
+    );
+  }, [editing, formHasData, resetForm]);
+
   const handleSave = useCallback(() => {
     if (!title.trim()) {
       Alert.alert('Campo requerido', 'El título del catálogo es obligatorio');
@@ -326,8 +377,26 @@ export function CatalogFormModal({ visible, editing, saving, onClose, onSave }: 
   );
 
   const listFooter = useMemo(
-    () => <View style={{ height: insets.bottom + 24 }} />,
-    [insets.bottom]
+    () => (
+      <View style={[styles.footerWrap, { paddingBottom: insets.bottom + 24 }]}>
+        <TouchableOpacity
+          style={[styles.cancelBtn, saving && { opacity: 0.65 }]}
+          onPress={handleCancel}
+          disabled={saving}
+          activeOpacity={0.7}
+        >
+          <Ionicons
+            name={editing ? 'refresh-outline' : 'trash-outline'}
+            size={16}
+            color={Colors.textSecondary}
+          />
+          <Text style={styles.cancelBtnText}>
+            {editing ? 'Descartar cambios' : 'Cancelar y limpiar formulario'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    ),
+    [insets.bottom, editing, saving, handleCancel]
   );
 
   return (
@@ -585,4 +654,21 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryDark,
     borderColor: Colors.primaryDark,
   },
+
+  // ── Cancel button ──────────────────────────────────────────────────────────
+  footerWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  cancelBtn: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  cancelBtnText: { fontSize: 14, fontWeight: '600', color: Colors.textSecondary },
 });

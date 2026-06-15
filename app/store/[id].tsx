@@ -69,16 +69,33 @@ export default function StoreScreen() {
   }, [searchInput]);
 
   const {
-    products,
+    products: pageProducts,
     total,
+    pages,
+    page,
     loading: productsLoading,
     refreshing,
-    loadingMore,
-    hasMore,
-    fetchMore,
     refresh,
     setFilters,
+    goToPage,
   } = useProducts(id ? { seller: id } : {});
+
+  // Accumulate products across pages so the FlatList behaves like infinite scroll.
+  // When page resets to 1 (filter change or refresh), accumulated list is cleared.
+  const [products, setProducts] = useState<typeof pageProducts>([]);
+  useEffect(() => {
+    if (page === 1) {
+      setProducts(pageProducts);
+    } else {
+      setProducts(prev => [...prev.slice(0, (page - 1) * 20), ...pageProducts]);
+    }
+  }, [pageProducts, page]);
+
+  const hasMore = page < pages;
+  const loadingMore = refreshing && page > 1;
+  const fetchMore = useCallback(() => {
+    if (hasMore && !loadingMore) goToPage(page + 1);
+  }, [hasMore, loadingMore, goToPage, page]);
 
   // Keep API filters in sync with local UI state
   useEffect(() => {
@@ -86,7 +103,7 @@ export default function StoreScreen() {
       brand: selectedBrand ?? undefined,
       search: debouncedSearch || undefined,
     });
-  }, [selectedBrand, debouncedSearch]);
+  }, [selectedBrand, debouncedSearch, setFilters]);
 
   const [reportVisible, setReportVisible] = useState(false);
 
@@ -152,9 +169,13 @@ export default function StoreScreen() {
   const storeName = si?.storeName ?? store.name;
   const raw = si?.startDate ?? store.createdAt;
   const sinceYear = raw ? new Date(raw).getFullYear() : null;
-
-  const hasWhatsApp = !!si?.whatsappNumber;
-  const hasInstagram = !!si?.instagramUrl;
+  const hasWhatsApp =
+      !!(
+          store?.storeInfo?.whatsappNumber ||
+          (store as any)?.whatsapp ||
+          (store as any)?.contactPhone ||
+          store?.phone
+      );  const hasInstagram = !!si?.instagramUrl;
   const hasFacebook = !!si?.facebookUrl;
   const hasPhone = !!store.phone;
   const hasCatalog = !!si?.catalogPdfUrl;
@@ -256,37 +277,69 @@ export default function StoreScreen() {
           <Text style={styles.sectionTitle}>CONTACTO Y REDES</Text>
           <View style={styles.contactCard}>
             {hasWhatsApp && (
-              <>
-                <Animated.View style={{ transform: [{ scale: waScale }] }}>
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.contactRow,
-                      pressed && styles.contactRowPressed,
-                    ]}
-                    onPress={() =>
-                      openWhatsApp(
-                        si!.whatsappNumber!,
-                        `¡Hola! Me interesa tu tienda "${storeName}" en Cars Collections.`,
-                      )
-                    }
-                    onPressIn={press}
-                    onPressOut={release}
-                  >
-                    <View style={[styles.contactIcon, { backgroundColor: Colors.whatsapp }]}>
-                      <Ionicons name="logo-whatsapp" size={18} color="#fff" />
-                    </View>
-                    <View style={styles.contactInfo}>
-                      <Text style={styles.contactLabel}>WhatsApp</Text>
-                      <Text style={styles.contactValue}>{si!.whatsappNumber}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
-                  </Pressable>
-                </Animated.View>
-                {contactItems.findIndex((c) => c.key === 'wa') <
-                  contactItems.length - 1 && <View style={styles.rowDivider} />}
-              </>
-            )}
+                <>
+                  <Animated.View style={{ transform: [{ scale: waScale }] }}>
+                    <Pressable
+                        style={({ pressed }) => [
+                          styles.contactRow,
+                          pressed && styles.contactRowPressed,
+                        ]}
+                        onPress={() => {
+                          const targetNumber =
+                              store?.storeInfo?.whatsappNumber ||
+                              (store as any)?.whatsapp ||
+                              store?.phone ||
+                              '';
 
+                          openWhatsApp(targetNumber);
+                        }}
+
+                        onPressIn={press}
+                        onPressOut={release}
+                    >
+                      <View
+                          style={[
+                            styles.contactIcon,
+                            { backgroundColor: Colors.whatsapp },
+                          ]}
+                      >
+                        <Ionicons
+                            name="logo-whatsapp"
+                            size={18}
+                            color="#fff"
+                        />
+                      </View>
+
+                      <View style={styles.contactInfo}>
+                        <Text style={styles.contactLabel}>
+                          WhatsApp
+                        </Text>
+
+                        <Text style={styles.contactValue}>
+                          {
+                              store?.storeInfo?.whatsappNumber ||
+                              (store as any)?.whatsapp ||
+                              (store as any)?.contactPhone ||
+                              store?.phone ||
+                              'Sin número'
+                          }
+                        </Text>
+                      </View>
+
+                      <Ionicons
+                          name="chevron-forward"
+                          size={16}
+                          color={Colors.textLight}
+                      />
+                    </Pressable>
+                  </Animated.View>
+
+                  {contactItems.findIndex((c) => c.key === 'wa') <
+                      contactItems.length - 1 && (
+                          <View style={styles.rowDivider} />
+                      )}
+                </>
+            )}
             {hasInstagram && (
               <>
                 <Pressable

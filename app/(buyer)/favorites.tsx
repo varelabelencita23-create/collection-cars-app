@@ -277,10 +277,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   exploreBtn: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.white,
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 32,
+    borderWidth: 2,
+    borderColor: Colors.primary,
   },
-  exploreBtnText: { color: Colors.textPrimary, fontSize: 15, fontWeight: '800' },
+  exploreBtnText: { color: Colors.primary, fontSize: 15, fontWeight: '800' },
 });

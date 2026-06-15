@@ -243,10 +243,12 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: 64, gap: 16, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 17, fontWeight: '700', color: Colors.textPrimary },
   exploreBtn: {
-    backgroundColor: Colors.primary,
+    backgroundColor: Colors.white,
     borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 32,
+    borderWidth: 2,
+    borderColor: Colors.primary,
   },
-  exploreBtnText: { color: Colors.white, fontSize: 15, fontWeight: '800' },
+  exploreBtnText: { color: Colors.primary, fontSize: 15, fontWeight: '800' },
 });

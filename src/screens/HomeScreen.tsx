@@ -1,5 +1,10 @@
 import React, { useState, useContext, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
+  Keyboard,
+  TouchableWithoutFeedback,
+} from 'react-native';
+import { Alert } from 'react-native';
+import {
   View,
   Text,
   ScrollView,
@@ -17,6 +22,7 @@ import {
   Animated,
   TextInput,
 } from 'react-native';
+import { InteractionManager } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -436,10 +442,17 @@ export default function HomeScreen({ profileRoute }: Props) {
     }, 400);
   };
 
-  const handleBrandSelect = (brandId: string) => {
+  const handleBrandSelect = useCallback((brandId: string) => {
+    if (brandId === selectedBrand) return;
+
     setSelectedBrand(brandId);
-    setFilters({ brand: brandId !== FILTER_ALL ? brandId : undefined });
-  };
+
+    setFilters({
+      brand: brandId !== FILTER_ALL
+          ? brandId
+          : undefined,
+    });
+  }, [selectedBrand, setFilters]);
 
   const clearSearch = () => {
     setSearch('');
@@ -486,8 +499,17 @@ export default function HomeScreen({ profileRoute }: Props) {
     ? [...brands].sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
     : [];
   const rawProducts = Array.isArray(products) ? products : [];
-  const filterBrands = [{ _id: FILTER_ALL, name: 'Todos', iconUrl: undefined }, ...brandList];
-  const hasActiveSearch = !!search.trim();
+  const filterBrands = useMemo(
+      () => [
+        {
+          _id: FILTER_ALL,
+          name: 'Todos',
+          iconUrl: undefined,
+        },
+        ...brandList,
+      ],
+      [brandList]
+  );  const hasActiveSearch = !!search.trim();
 
   const hasActiveFilters =
     activeFilters.priceMin !== undefined ||
@@ -496,26 +518,68 @@ export default function HomeScreen({ profileRoute }: Props) {
     activeFilters.minRating > 0;
 
   const productList = useMemo(() => {
-    // Backend already filters inactive/paused sellers — no need to duplicate here.
-    let list = rawProducts;
+    let list = [...rawProducts];
+
+    const normalize = (text = '') =>
+        text
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+
     if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter(p =>
-        (p.title?.toLowerCase().includes(q) ?? false) ||
-        (p.model?.toLowerCase().includes(q) ?? false) ||
-        (typeof p.brand === 'object' && p.brand !== null
-          ? (p.brand as any).name?.toLowerCase().includes(q)
-          : String(p.brand ?? '').toLowerCase().includes(q))
+      const q = normalize(search.trim());
+
+      list = list.filter((p) => {
+        const title = normalize(p.title);
+        const model = normalize(p.model);
+
+        const brand =
+            typeof p.brand === 'object' && p.brand !== null
+                ? normalize((p.brand as any).name)
+                : normalize(String(p.brand ?? ''));
+
+        const description = normalize((p as any).description ?? '');
+
+        const category = normalize(
+            (p as any).category?.name ??
+            (p as any).category ??
+            ''
+        );
+
+        const storeName = normalize(
+            (p as any).seller?.storeInfo?.storeName ??
+            ''
+        );
+
+        return (
+            title.includes(q) ||
+            model.includes(q) ||
+            brand.includes(q) ||
+            description.includes(q) ||
+            category.includes(q) ||
+            storeName.includes(q)
+        );
+      });
+    }
+
+    if (activeFilters.priceMin !== undefined) {
+      list = list.filter(
+          p => Number(p.price) >= activeFilters.priceMin!
       );
     }
-    if (activeFilters.priceMin !== undefined)
-      list = list.filter(p => p.price >= activeFilters.priceMin!);
-    if (activeFilters.priceMax !== undefined)
-      list = list.filter(p => p.price <= activeFilters.priceMax!);
-    if (activeFilters.sortBy === 'price_asc')
-      list.sort((a, b) => a.price - b.price);
-    else if (activeFilters.sortBy === 'price_desc')
-      list.sort((a, b) => b.price - a.price);
+
+    if (activeFilters.priceMax !== undefined) {
+      list = list.filter(
+          p => Number(p.price) <= activeFilters.priceMax!
+      );
+    }
+
+    if (activeFilters.sortBy === 'price_asc') {
+      list.sort((a, b) => Number(a.price) - Number(b.price));
+    } else if (activeFilters.sortBy === 'price_desc') {
+      list.sort((a, b) => Number(b.price) - Number(a.price));
+    }
+
     return list;
   }, [rawProducts, activeFilters, search]);
 
@@ -528,27 +592,90 @@ export default function HomeScreen({ profileRoute }: Props) {
   };
 
   const applyFilters = () => {
-    const minNum = pendingPriceMin.trim() ? parseFloat(pendingPriceMin.trim()) : undefined;
-    const maxNum = pendingPriceMax.trim() ? parseFloat(pendingPriceMax.trim()) : undefined;
+    const minNum =
+        pendingPriceMin.trim() !== ''
+            ? Number(pendingPriceMin)
+            : undefined;
+
+    const maxNum =
+        pendingPriceMax.trim() !== ''
+            ? Number(pendingPriceMax)
+            : undefined;
+
+    if (
+        minNum !== undefined &&
+        maxNum !== undefined &&
+        minNum > maxNum
+    ) {
+      Alert.alert(
+          'Rango inválido',
+          'El precio mínimo no puede ser mayor al precio máximo.'
+      );
+      return;
+    }
+
     const newFilters = {
-      priceMin: minNum && !isNaN(minNum) ? minNum : undefined,
-      priceMax: maxNum && !isNaN(maxNum) ? maxNum : undefined,
+      priceMin:
+          minNum !== undefined && !Number.isNaN(minNum)
+              ? minNum
+              : undefined,
+
+      priceMax:
+          maxNum !== undefined && !Number.isNaN(maxNum)
+              ? maxNum
+              : undefined,
+
       sortBy: pendingSort,
       minRating: pendingMinRating,
     };
+
     setActiveFilters(newFilters);
-    setFilters({ minRating: pendingMinRating > 0 ? pendingMinRating : undefined });
+
+    setFilters({
+      minRating:
+          pendingMinRating > 0
+              ? pendingMinRating
+              : undefined,
+    });
+
     setFilterVisible(false);
   };
 
   const clearFilters = () => {
+    const hasSomethingToClear =
+        pendingPriceMin !== '' ||
+        pendingPriceMax !== '' ||
+        pendingSort !== 'recent' ||
+        pendingMinRating > 0 ||
+        activeFilters.priceMin !== undefined ||
+        activeFilters.priceMax !== undefined ||
+        activeFilters.sortBy !== 'recent' ||
+        activeFilters.minRating > 0;
+
+    if (!hasSomethingToClear) {
+      Alert.alert(
+          'Sin filtros',
+          'No hay filtros para limpiar.'
+      );
+      return;
+    }
+
     setPendingPriceMin('');
     setPendingPriceMax('');
     setPendingSort('recent');
     setPendingMinRating(0);
-    setActiveFilters({ priceMin: undefined, priceMax: undefined, sortBy: 'recent', minRating: 0 });
-    setFilters({ minRating: undefined });
-    setFilterVisible(false);
+
+    setActiveFilters({
+      priceMin: undefined,
+      priceMax: undefined,
+      sortBy: 'recent',
+      minRating: 0,
+    });
+
+    setFilters({
+      minRating: undefined,
+    });
+
   };
 
   const ListHeader = (
@@ -631,12 +758,19 @@ export default function HomeScreen({ profileRoute }: Props) {
         </View>
         <View style={styles.exploreActions}>
           <TouchableOpacity
-            style={styles.verTodosBtn}
-            onPress={() => setBrandsModalVisible(true)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            activeOpacity={0.7}
+              style={styles.verTodosBtn}
+              onPress={() => {
+                requestAnimationFrame(() => {
+                  setBrandsModalVisible(true);
+                });
+              }}
+              activeOpacity={0.75}
           >
-            <Text style={styles.verTodosText}>Ver todos</Text>
+            <Ionicons
+                name="grid-outline"
+                size={18}
+                color={Colors.white}
+            />
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.filterIconBtn, hasActiveFilters && styles.filterIconBtnActive]}
@@ -653,9 +787,11 @@ export default function HomeScreen({ profileRoute }: Props) {
         </View>
       </View>
       <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipsScroll}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipsScroll}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
       >
         {brandsLoading ? (
           <View style={styles.chipsLoading}>
@@ -768,103 +904,191 @@ export default function HomeScreen({ profileRoute }: Props) {
 
       {/* Filter Modal */}
       <Modal
-        visible={filterVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setFilterVisible(false)}
+          visible={filterVisible}
+          animationType="slide"
+          transparent
+          onRequestClose={() => {
+            Keyboard.dismiss();
+            setFilterVisible(false);
+          }}
       >
-        <View style={styles.filterOverlay}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.filterSheet}>
-            <View style={styles.filterHandle} />
-            <View style={styles.filterHeader}>
-              <Text style={styles.filterTitle}>Filtros y orden</Text>
-              <TouchableOpacity onPress={() => setFilterVisible(false)}>
-                <Ionicons name="close" size={22} color={Colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
+        <KeyboardAvoidingView
+            style={styles.filterOverlay}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
+        >
+          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+            <ScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{
+                  flexGrow: 1,
+                  justifyContent: 'flex-end',
+                }}
+            >
+              <View style={styles.filterSheet}>
+                <View style={styles.filterHandle} />
 
-            {/* Price range */}
-            <Text style={styles.filterSectionLabel}>RANGO DE PRECIO</Text>
-            <View style={styles.priceRow}>
-              <View style={styles.priceInputWrap}>
-                <Text style={styles.priceInputLabel}>Mínimo</Text>
-                <TextInput
-                  style={styles.priceInput}
-                  value={pendingPriceMin}
-                  onChangeText={setPendingPriceMin}
-                  placeholder="$ 0"
-                  placeholderTextColor={Colors.textLight}
-                  keyboardType="numeric"
-                />
+                <View style={styles.filterHeader}>
+                  <Text style={styles.filterTitle}>Filtros y orden</Text>
+
+                  <TouchableOpacity
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setFilterVisible(false);
+                      }}
+                  >
+                    <Ionicons
+                        name="close"
+                        size={22}
+                        color={Colors.textSecondary}
+                    />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Price range */}
+                <Text style={styles.filterSectionLabel}>
+                  RANGO DE PRECIO
+                </Text>
+
+                <View style={styles.priceRow}>
+                  <View style={styles.priceInputWrap}>
+                    <Text style={styles.priceInputLabel}>
+                      Mínimo
+                    </Text>
+
+                    <TextInput
+                        style={styles.priceInput}
+                        value={pendingPriceMin}
+                        onChangeText={(text) =>
+                            setPendingPriceMin(
+                                text.replace(/[^0-9]/g, '')
+                            )
+                        }
+                        placeholder="$ 0"
+                        placeholderTextColor={Colors.textLight}
+                        keyboardType="numeric"
+                        returnKeyType="done"
+                    />
+                  </View>
+
+                  <View style={styles.priceSep} />
+
+                  <View style={styles.priceInputWrap}>
+                    <Text style={styles.priceInputLabel}>
+                      Máximo
+                    </Text>
+
+                    <TextInput
+                        style={styles.priceInput}
+                        value={pendingPriceMax}
+                        onChangeText={(text) =>
+                            setPendingPriceMax(
+                                text.replace(/[^0-9]/g, '')
+                            )
+                        }
+                        placeholder="Sin límite"
+                        placeholderTextColor={Colors.textLight}
+                        keyboardType="numeric"
+                        returnKeyType="done"
+                    />
+                  </View>
+                </View>
+
+                {/* Sort */}
+                <Text style={styles.filterSectionLabel}>
+                  ORDENAR POR
+                </Text>
+
+                <View style={styles.filterChipRow}>
+                  {([
+                    ['recent', 'Más reciente'],
+                    ['price_asc', 'Menor precio'],
+                    ['price_desc', 'Mayor precio'],
+                  ] as const).map(([val, label]) => (
+                      <TouchableOpacity
+                          key={val}
+                          style={[
+                            styles.filterChip,
+                            pendingSort === val &&
+                            styles.filterChipActive,
+                          ]}
+                          onPress={() => setPendingSort(val)}
+                          activeOpacity={0.75}
+                      >
+                        <Text
+                            style={[
+                              styles.filterChipText,
+                              pendingSort === val &&
+                              styles.filterChipTextActive,
+                            ]}
+                        >
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                  ))}
+                </View>
+
+                {/* Min rating */}
+                <Text style={styles.filterSectionLabel}>
+                  CALIFICACIÓN MÍNIMA
+                </Text>
+
+                <View style={styles.filterChipRow}>
+                  {([
+                    [0, 'Todas'],
+                    [3, '3+ ★'],
+                    [4, '4+ ★'],
+                    [5, '5 ★'],
+                  ] as const).map(([val, label]) => (
+                      <TouchableOpacity
+                          key={val}
+                          style={[
+                            styles.filterChip,
+                            pendingMinRating === val &&
+                            styles.filterChipActive,
+                          ]}
+                          onPress={() => setPendingMinRating(val)}
+                          activeOpacity={0.75}
+                      >
+                        <Text
+                            style={[
+                              styles.filterChipText,
+                              pendingMinRating === val &&
+                              styles.filterChipTextActive,
+                            ]}
+                        >
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                  ))}
+                </View>
+
+                {/* Actions */}
+                <View style={styles.filterActions}>
+                  <TouchableOpacity
+                      style={styles.filterClearBtn}
+                      onPress={clearFilters}
+                      activeOpacity={0.75}
+                  >
+                    <Text style={styles.filterClearText}>
+                      Limpiar
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                      style={styles.filterApplyBtn}
+                      onPress={applyFilters}
+                      activeOpacity={0.85}
+                  >
+                    <Text style={styles.filterApplyText}>
+                      Aplicar filtros
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <View style={styles.priceSep} />
-              <View style={styles.priceInputWrap}>
-                <Text style={styles.priceInputLabel}>Máximo</Text>
-                <TextInput
-                  style={styles.priceInput}
-                  value={pendingPriceMax}
-                  onChangeText={setPendingPriceMax}
-                  placeholder="Sin límite"
-                  placeholderTextColor={Colors.textLight}
-                  keyboardType="numeric"
-                />
-              </View>
-            </View>
-
-            {/* Sort */}
-            <Text style={styles.filterSectionLabel}>ORDENAR POR</Text>
-            <View style={styles.filterChipRow}>
-              {([
-                ['recent', 'Más reciente'],
-                ['price_asc', 'Menor precio'],
-                ['price_desc', 'Mayor precio'],
-              ] as const).map(([val, label]) => (
-                <TouchableOpacity
-                  key={val}
-                  style={[styles.filterChip, pendingSort === val && styles.filterChipActive]}
-                  onPress={() => setPendingSort(val)}
-                  activeOpacity={0.75}
-                >
-                  <Text style={[styles.filterChipText, pendingSort === val && styles.filterChipTextActive]}>
-                    {label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Min rating */}
-            <Text style={styles.filterSectionLabel}>CALIFICACIÓN MÍNIMA</Text>
-            <View style={styles.filterChipRow}>
-              {([
-                [0, 'Todas'],
-                [3, '3+ ★'],
-                [4, '4+ ★'],
-                [5, '5 ★'],
-              ] as const).map(([val, label]) => (
-                <TouchableOpacity
-                  key={val}
-                  style={[styles.filterChip, pendingMinRating === val && styles.filterChipActive]}
-                  onPress={() => setPendingMinRating(val)}
-                  activeOpacity={0.75}
-                >
-                  <Text style={[styles.filterChipText, pendingMinRating === val && styles.filterChipTextActive]}>
-                    {label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Actions */}
-            <View style={styles.filterActions}>
-              <TouchableOpacity style={styles.filterClearBtn} onPress={clearFilters} activeOpacity={0.75}>
-                <Text style={styles.filterClearText}>Limpiar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.filterApplyBtn} onPress={applyFilters} activeOpacity={0.85}>
-                <Text style={styles.filterApplyText}>Aplicar filtros</Text>
-              </TouchableOpacity>
-            </View>
-          </KeyboardAvoidingView>
-        </View>
+            </ScrollView>
+          </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
       </Modal>
 
       {storyVisible ? (
@@ -884,57 +1108,112 @@ export default function HomeScreen({ profileRoute }: Props) {
 
       {/* Brands Modal */}
       <Modal
-        visible={brandsModalVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setBrandsModalVisible(false)}
+          visible={brandsModalVisible}
+          animationType="fade"
+          transparent
+          statusBarTranslucent
+          hardwareAccelerated
+          onRequestClose={() => setBrandsModalVisible(false)}
       >
         <View style={styles.allBrandsOverlay}>
           <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            onPress={() => setBrandsModalVisible(false)}
-            activeOpacity={1}
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              onPress={() => setBrandsModalVisible(false)}
           />
-          <View style={styles.allBrandsSheet}>
-            <View style={styles.allBrandsHandle} />
-            <View style={styles.allBrandsHeader}>
-              <Text style={styles.allBrandsTitle}>Todas las marcas</Text>
-              <TouchableOpacity
-                onPress={() => setBrandsModalVisible(false)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close" size={22} color={Colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <View style={styles.allBrandsWrap}>
-                {filterBrands.map(b => (
-                  <TouchableOpacity
-                    key={b._id}
-                    style={[styles.chip, selectedBrand === b._id && styles.chipActive]}
-                    onPress={() => {
-                      handleBrandSelect(b._id);
-                      setBrandsModalVisible(false);
+
+          <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              style={{ justifyContent: 'flex-end' }}
+          >
+            <View style={styles.allBrandsSheet}>
+              <View style={styles.allBrandsHandle} />
+
+              <View style={styles.allBrandsHeader}>
+                <Text style={styles.allBrandsTitle}>
+                  Todas las marcas
+                </Text>
+
+                <TouchableOpacity
+                    onPress={() => setBrandsModalVisible(false)}
+                    hitSlop={{
+                      top: 10,
+                      bottom: 10,
+                      left: 10,
+                      right: 10,
                     }}
-                    activeOpacity={0.75}
-                  >
-                    {b._id !== FILTER_ALL && (
-                      b.iconUrl ? (
-                        <Image source={{ uri: b.iconUrl }} style={styles.chipLogo} resizeMode="contain" />
-                      ) : (
-                        <View style={styles.chipLogoFallback}>
-                          <Ionicons name="car-outline" size={14} color={Colors.textPrimary} />
-                        </View>
-                      )
-                    )}
-                    <Text style={[styles.chipText, selectedBrand === b._id && styles.chipTextActive]}>
-                      {b.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                >
+                  <Ionicons
+                      name="close"
+                      size={22}
+                      color={Colors.textSecondary}
+                  />
+                </TouchableOpacity>
               </View>
-            </ScrollView>
-          </View>
+
+              <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={{
+                    paddingBottom: 16,
+                  }}
+              >
+                <View style={styles.allBrandsWrap}>
+                  {filterBrands.map((b) => (
+                      <TouchableOpacity
+                          key={b._id}
+                          style={[
+                            styles.chip,
+                            selectedBrand === b._id &&
+                            styles.chipActive,
+                          ]}
+                          activeOpacity={0.75}
+                          onPress={() => {
+                            handleBrandSelect(b._id);
+
+                            requestAnimationFrame(() => {
+                              setBrandsModalVisible(false);
+                            });
+                          }}
+                      >
+                        {b._id !== FILTER_ALL &&
+                            (b.iconUrl ? (
+                                <Image
+                                    source={{ uri: b.iconUrl }}
+                                    style={styles.chipLogo}
+                                    resizeMode="contain"
+                                />
+                            ) : (
+                                <View
+                                    style={styles.chipLogoFallback}
+                                >
+                                  <Ionicons
+                                      name="car-outline"
+                                      size={14}
+                                      color={
+                                        selectedBrand === b._id
+                                            ? Colors.white
+                                            : Colors.textPrimary
+                                      }
+                                  />
+                                </View>
+                            ))}
+
+                        <Text
+                            style={[
+                              styles.chipText,
+                              selectedBrand === b._id &&
+                              styles.chipTextActive,
+                            ]}
+                        >
+                          {b.name}
+                        </Text>
+                      </TouchableOpacity>
+                  ))}
+                </View>
+              </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
 
@@ -1109,17 +1388,30 @@ const styles = StyleSheet.create({
   },
   exploreActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   verTodosBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+
+    backgroundColor: Colors.primaryDark,
+
+    alignItems: 'center',
+    justifyContent: 'center',
+
+    shadowColor: Colors.shadowGreen,
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.15,
+    shadowRadius: 5,
+    elevation: 3,
   },
+
   verTodosText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.white,
+    letterSpacing: -0.2,
   },
   filterIconBtn: {
     width: 40, height: 40, borderRadius: 12,
@@ -1341,12 +1633,18 @@ const styles = StyleSheet.create({
   },
   allBrandsSheet: {
     backgroundColor: Colors.surface,
-    borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    borderTopWidth: 1, borderTopColor: 'rgba(196,162,74,0.12)',
-    padding: 20, paddingBottom: 36, maxHeight: '70%',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(196,162,74,0.12)',
+    padding: 20,
+    paddingBottom: 36,
+    height: '80%',
     shadowColor: Colors.shadowGreen,
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12, shadowRadius: 14, elevation: 14,
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 14,
   },
   allBrandsHandle: {
     width: 48, height: 4, borderRadius: 2,

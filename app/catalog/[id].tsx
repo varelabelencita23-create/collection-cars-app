@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Dimensions,
   RefreshControl,
+  ScrollView,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -35,6 +36,8 @@ export default function CatalogScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
 
+  const FILTER_ALL = 'all';
+  const [selectedBrand, setSelectedBrand] = useState(FILTER_ALL);
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const fetchCatalog = async (silent = false) => {
@@ -102,6 +105,32 @@ export default function CatalogScreen() {
       : '';
 
   const products = catalog.products ?? [];
+  const catalogBrands = [
+    {
+      _id: FILTER_ALL,
+      name: 'Todos',
+      iconUrl: undefined,
+    },
+    ...Array.from(
+        new Map(
+            products
+                .filter(
+                    p =>
+                        typeof p.brand === 'object' &&
+                        p.brand &&
+                        (p.brand as any)._id
+                )
+                .map(p => [
+                  (p.brand as any)._id,
+                  {
+                    _id: (p.brand as any)._id,
+                    name: (p.brand as any).name,
+                    iconUrl: (p.brand as any).iconUrl,
+                  },
+                ])
+        ).values()
+    ),
+  ];
 
   // ── List Header = banner + info ──────────────────────────────────────────────
   const ListHeader = (
@@ -181,6 +210,64 @@ export default function CatalogScreen() {
           <Text style={styles.sectionTitle}>Productos</Text>
         </View>
       )}
+      {products.length > 0 && (
+          <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.brandChipsScroll}
+          >
+            {catalogBrands.map(b => (
+                <TouchableOpacity
+                    key={b._id}
+                    style={[
+                      styles.brandChip,
+                      selectedBrand === b._id &&
+                      styles.brandChipActive,
+                    ]}
+                    onPress={() => setSelectedBrand(b._id)}
+                    activeOpacity={0.75}
+                >
+                  {b._id === FILTER_ALL ? (
+                      <Ionicons
+                          name="apps-outline"
+                          size={16}
+                          color={
+                            selectedBrand === b._id
+                                ? '#fff'
+                                : Colors.textPrimary
+                          }
+                      />
+                  ) : b.iconUrl ? (
+                      <Image
+                          source={{ uri: b.iconUrl }}
+                          style={styles.brandChipLogo}
+                          resizeMode="contain"
+                      />
+                  ) : (
+                      <Ionicons
+                          name="car-outline"
+                          size={16}
+                          color={
+                            selectedBrand === b._id
+                                ? '#fff'
+                                : Colors.textPrimary
+                          }
+                      />
+                  )}
+
+                  <Text
+                      style={[
+                        styles.brandChipText,
+                        selectedBrand === b._id &&
+                        styles.brandChipTextActive,
+                      ]}
+                  >
+                    {b.name}
+                  </Text>
+                </TouchableOpacity>
+            ))}
+          </ScrollView>
+      )}
     </View>
   );
 
@@ -217,8 +304,16 @@ export default function CatalogScreen() {
 
       {/* Product grid */}
       <Animated.FlatList
-        data={products}
-        keyExtractor={(item) => item._id}
+          data={
+            selectedBrand === FILTER_ALL
+                ? products
+                : products.filter(
+                    p =>
+                        typeof p.brand === 'object' &&
+                        p.brand &&
+                        (p.brand as any)._id === selectedBrand
+                )
+          }        keyExtractor={(item) => item._id}
         numColumns={2}
         columnWrapperStyle={styles.columnWrapper}
         ListHeaderComponent={ListHeader}
@@ -392,7 +487,47 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     letterSpacing: -0.2,
   },
+  //carrusel de marcas
+  brandChipsScroll: {
+    paddingHorizontal: 16,
+    paddingBottom: 6,
+    gap: 8,
+  },
 
+  brandChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 50,
+    borderWidth: 1.5,
+    borderColor: Colors.borderLight,
+    backgroundColor: Colors.surface,
+    gap: 5,
+    marginRight: 8,
+  },
+
+  brandChipActive: {
+    backgroundColor: Colors.primaryDark,
+    borderColor: Colors.primaryDark,
+  },
+
+  brandChipText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    fontWeight: '600',
+  },
+
+  brandChipTextActive: {
+    color: Colors.white,
+    fontWeight: '700',
+  },
+
+  brandChipLogo: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+  },
   // ── Product grid ───────────────────────────────────────────────────────────
   listContent: {
     paddingBottom: 32,

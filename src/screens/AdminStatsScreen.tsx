@@ -124,23 +124,32 @@ function useAdminStats() {
       const hasPhone = sellers.some(
         s => (s as any).phone != null && String((s as any).phone).trim().length > 0,
       );
+      const inactiveCount =
+          sellers.filter(s => !s.isActive).length;
+
       const sellerStats: SellerStats = {
-        total:     sellers.length,
-        active:    sellers.filter(s => s.isActive).length,
-        paused:    sellers.filter(s => !s.isActive && s.sellerStatus === 'paused').length,
-        suspended: sellers.filter(s => !s.isActive && s.sellerStatus !== 'paused').length,
+        total: sellers.length,
+        active: sellers.filter(s => s.isActive).length,
+        paused: inactiveCount,
+        suspended: 0,
         withPhone: hasPhone
-          ? sellers.filter(s => !!(s as any).phone?.trim()).length
-          : null,
+            ? sellers.filter(s => !!(s as any).phone?.trim()).length
+            : null,
       };
 
       // ── Products — dedicated count endpoint, no seller-status filter ────────
       const totalProducts =
         productsRes.status === 'fulfilled' ? productsRes.value : 0;
 
-      // ── Brands — only need the count for the hero card ────────────────────
-      const brandList  = brandsRes.status === 'fulfilled' ? brandsRes.value : [];
-      const totalBrands = brandList.filter(b => !b.isSystemBrand).length;
+      // ── Brands ───────────────────────────────────────────────
+      const brandList =
+          brandsRes.status === 'fulfilled'
+              ? brandsRes.value
+              : [];
+
+      const totalBrands = brandList.filter(
+          b => !b.isSystemBrand
+      ).length;
 
       // ── Reports ───────────────────────────────────────────────────────────
       const reportList = reportsRes.status === 'fulfilled' ? reportsRes.value : [];
@@ -386,7 +395,11 @@ export default function AdminStatsScreen() {
   // ── Shared header ─────────────────────────────────────────────────────────
   const headerEl = (
     <View style={s.header}>
-      <TouchableOpacity style={s.hBtn} onPress={() => router.back()} hitSlop={HIT}>
+      <TouchableOpacity
+          style={s.hBtn}
+          onPress={() => router.push('/(admin)/profile')}
+          hitSlop={HIT}
+      >
         <Ionicons name="arrow-back" size={22} color={Colors.white} />
       </TouchableOpacity>
       <Text style={s.hTitle}>Estadísticas</Text>
@@ -522,15 +535,20 @@ export default function AdminStatsScreen() {
                     progress={barProg}
                   />
                 )}
-                <View style={s.chips}>
-                  <View style={s.chip}>
-                    <Ionicons name="people-outline" size={12} color={Colors.textSecondary} />
-                    <Text style={s.chipText}>
-                      {totalRegistered !== null
-                        ? `${totalRegistered} usuarios en total`
-                        : `${d.sellers.total} vendedores registrados`}
-                    </Text>
-                  </View>
+                <View style={s.totalCard}>
+                  <Text style={s.totalLabel}>TOTAL</Text>
+
+                  <Text style={s.totalNumber}>
+                    {totalRegistered !== null
+                        ? totalRegistered
+                        : d.sellers.total}
+                  </Text>
+
+                  <Text style={s.totalSubtitle}>
+                    {totalRegistered !== null
+                        ? 'usuarios registrados'
+                        : 'vendedores registrados'}
+                  </Text>
                 </View>
               </>
             ) : (
@@ -781,7 +799,32 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: Colors.border,
   },
   chipText: { fontSize: 11, color: Colors.textSecondary, fontWeight: '500' },
+  totalCard: {
+    marginTop: 18,
+    paddingVertical: 18,
+    borderRadius: 18,
+    alignItems: 'center',
+    backgroundColor: Colors.primary,
+  },
 
+  totalLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 2,
+    color: '#FFFFFFCC',
+  },
+
+  totalNumber: {
+    fontSize: 34,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginVertical: 4,
+  },
+
+  totalSubtitle: {
+    fontSize: 14,
+    color: '#FFFFFFDD',
+  },
   // ── Unavailable fallback ─────────────────────────────────────────────────
   unavailableWrap:  { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   unavailableText:  { flex: 1 },

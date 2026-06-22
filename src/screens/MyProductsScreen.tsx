@@ -1,4 +1,8 @@
-import React, { useState, useCallback } from 'react';
+import React, {
+  useState,
+  useCallback,
+  useRef,
+} from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   View,
@@ -7,6 +11,7 @@ import {
   StatusBar,
   TouchableOpacity,
   FlatList,
+  SectionList,
   RefreshControl,
   Image,
   Alert,
@@ -36,6 +41,7 @@ import { optimizeCloudinaryUrl } from '../utils/cloudinary';
 import { formatPrice } from '../utils/formatPrice';
 import { useAuthStore } from '../store/authStore';
 import { extractApiError } from '../utils/extractApiError';
+import { SearchBar } from '../components/ui/SearchBar';
 
 const SCREEN_H = Dimensions.get('window').height;
 
@@ -606,16 +612,20 @@ function ProductItem({
   item,
   onEdit,
   onDelete,
+  onToggleVisibility,
   reorderMode,
   drag,
   isActive,
+  visibilityBusy,
 }: {
   item: Product;
   onEdit: (p: Product) => void;
   onDelete: (p: Product) => void;
+  onToggleVisibility: (p: Product) => void;
   reorderMode: boolean;
   drag?: () => void;
   isActive?: boolean;
+  visibilityBusy?: boolean;
 }) {
   const raw = item as any;
   const displayName = item.title?.trim() || raw.model?.trim() || 'Sin nombre';
@@ -660,22 +670,52 @@ function ProductItem({
         </View>
       </TouchableOpacity>
       {!reorderMode ? (
-        <>
-          <TouchableOpacity
-            style={styles.actionBtn}
-            onPress={() => onEdit(item)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="pencil-outline" size={18} color={Colors.headerBg} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.actionBtnDanger]}
-            onPress={() => onDelete(item)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="trash-outline" size={18} color={Colors.error} />
-          </TouchableOpacity>
-        </>
+          <>
+            <TouchableOpacity
+                style={styles.actionBtn}
+                onPress={() => onToggleVisibility(item)}
+                disabled={visibilityBusy}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              {visibilityBusy ? (
+                <ActivityIndicator size="small" color={Colors.textSecondary} />
+              ) : (
+                <Ionicons
+                    name={item.hidden ? 'eye-off-outline' : 'eye-outline'}
+                    size={18}
+                    color={
+                      !item.hidden
+                          ? Colors.textSecondary
+                          : Colors.error
+                    }
+                />
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+                style={styles.actionBtn}
+                onPress={() => onEdit(item)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons
+                  name="pencil-outline"
+                  size={18}
+                  color={Colors.headerBg}
+              />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+                style={[styles.actionBtn, styles.actionBtnDanger]}
+                onPress={() => onDelete(item)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons
+                  name="trash-outline"
+                  size={18}
+                  color={Colors.error}
+              />
+            </TouchableOpacity>
+          </>
       ) : null}
     </View>
   );
@@ -696,10 +736,13 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [visibilityUpdatingId, setVisibilityUpdatingId] = useState<string | null>(null);
 
   // Reorder mode state
   const [reorderMode, setReorderMode] = useState(false);
   const [savingOrder, setSavingOrder] = useState(false);
+  const [search, setSearch] = useState('');
+
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
@@ -722,6 +765,50 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
     queryClient.invalidateQueries({ queryKey: ['brands'] });
     setReorderMode(false);
   }, [load, queryClient]));
+
+  const filteredProducts = products.filter(product => {
+    const raw = product as any;
+
+    const title = product.title?.toLowerCase() || '';
+    const model = raw.model?.toLowerCase() || '';
+    const brand =
+        typeof product.brand === 'object'
+            ? product.brand?.name?.toLowerCase() || ''
+            : String(product.brand || '').toLowerCase();
+
+    const query = search.toLowerCase().trim();
+
+    return (
+        title.includes(query) ||
+        model.includes(query) ||
+        brand.includes(query)
+    );
+  });  const groupedProducts = filteredProducts.reduce((acc, product) => {
+    const raw = product as any;
+
+    const name =
+        product.title ||
+        raw.model ||
+        '';
+
+    const letter = name.charAt(0).toUpperCase();
+
+    if (!acc[letter]) {
+      acc[letter] = [];
+    }
+
+    acc[letter].push(product);
+
+    return acc;
+  }, {} as Record<string, Product[]>);
+
+  const sections = Object.keys(groupedProducts)
+      .sort()
+      .map(letter => ({
+        letter,
+        data: groupedProducts[letter],
+      }));
+
 
   const handleDelete = (item: Product) => {
     const raw = item as any;
@@ -786,6 +873,34 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
       prev.map(p => p._id === updated._id ? { ...p, ...updated } : p)
     );
   };
+  const toggleVisibility = useCallback(async (product: Product) => {
+    if (visibilityUpdatingId) return;
+    const nextHidden = !product.hidden;
+    setVisibilityUpdatingId(product._id);
+
+    try {
+      const updated = await productsService.setHidden(product._id, nextHidden);
+
+      setProducts(prev =>
+          prev.map(p =>
+              p._id === product._id
+                  ? { ...p, ...updated, hidden: updated.hidden ?? nextHidden }
+                  : p
+          )
+      );
+      await queryClient.invalidateQueries({ queryKey: ['products'] });
+      await queryClient.refetchQueries({ queryKey: ['products'], type: 'active' });
+      load(true);
+    } catch (err) {
+      console.error('[MyProducts] visibility toggle failed:', err);
+      Alert.alert(
+          'Error',
+          extractApiError(err)
+      );
+    } finally {
+      setVisibilityUpdatingId(null);
+    }
+  }, [load, queryClient, visibilityUpdatingId]);
 
   const handleDragEnd = ({ data }: { data: Product[] }) => {
     setProducts(data);
@@ -819,14 +934,16 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
           item={item}
           onEdit={setEditingProduct}
           onDelete={handleDelete}
+          onToggleVisibility={toggleVisibility}
           reorderMode={reorderMode}
           drag={drag}
           isActive={isActive}
+          visibilityBusy={visibilityUpdatingId === item._id}
         />
         <View style={styles.separator} />
       </ScaleDecorator>
     ),
-    [reorderMode]
+    [reorderMode, toggleVisibility, visibilityUpdatingId]
   );
 
   const renderStaticItem = useCallback(
@@ -836,12 +953,14 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
           item={item}
           onEdit={setEditingProduct}
           onDelete={handleDelete}
+          onToggleVisibility={toggleVisibility}
           reorderMode={false}
+          visibilityBusy={visibilityUpdatingId === item._id}
         />
         <View style={styles.separator} />
       </>
     ),
-    []
+    [toggleVisibility, visibilityUpdatingId]
   );
 
   const listHeader = total > 0 ? (
@@ -961,6 +1080,13 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
         </View>
       ) : null}
 
+      <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+        <SearchBar
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Buscar producto..."
+        />
+      </View>
       {loading ? (
         <LoadingSpinner fullscreen />
       ) : error ? (
@@ -974,7 +1100,7 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
         </View>
       ) : reorderMode ? (
         <DraggableFlatList
-          data={products}
+            data={reorderMode ? products : filteredProducts}
           keyExtractor={p => p._id}
           onDragEnd={handleDragEnd}
           renderItem={renderDraggableItem}
@@ -991,37 +1117,51 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
           }
         />
       ) : (
-        <FlatList
-          data={products}
-          keyExtractor={p => p._id}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 80 }]}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => load(true)}
-              tintColor={Colors.accent}
-              colors={[Colors.accent]}
+          <>
+            <SectionList
+                sections={sections}
+                keyExtractor={(item) => item._id}
+                contentContainerStyle={[
+                  styles.list,
+                  { paddingBottom: insets.bottom + 80 }
+                ]}
+                showsVerticalScrollIndicator={false}
+                refreshControl={
+                  <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={() => load(true)}
+                      tintColor={Colors.accent}
+                      colors={[Colors.accent]}
+                  />
+                }
+                ListHeaderComponent={listHeader}
+                renderItem={({ item }) => renderStaticItem({ item })}
+                renderSectionHeader={({ section }) => (
+                    <View style={styles.letterHeader}>
+                      <Text style={styles.letterHeaderText}>
+                        {section.letter}
+                      </Text>
+                    </View>
+                )}
+                ListEmptyComponent={
+                  <View style={styles.empty}>
+                    <Ionicons
+                        name="search-outline"
+                        size={64}
+                        color={Colors.border}
+                    />
+
+                    <Text style={styles.emptyTitle}>
+                      Producto no encontrado
+                    </Text>
+
+                    <Text style={styles.emptySubtitle}>
+                      No hay coincidencias para "{search}"
+                    </Text>
+                  </View>
+                }
             />
-          }
-          ListHeaderComponent={listHeader}
-          renderItem={renderStaticItem}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Ionicons name="cube-outline" size={64} color={Colors.border} />
-              <Text style={styles.emptyTitle}>Sin productos publicados</Text>
-              <Text style={styles.emptySubtitle}>
-                Publica tu primer coleccionable y comienza a vender.
-              </Text>
-              <TouchableOpacity
-                style={styles.emptyBtn}
-                onPress={() => router.push(addRoute as any)}
-              >
-                <Text style={styles.emptyBtnText}>Publicar producto</Text>
-              </TouchableOpacity>
-            </View>
-          }
-        />
+          </>
       )}
     </View>
   );
@@ -1215,4 +1355,34 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   emptyBtnText: { color: Colors.primaryDark, fontWeight: '800', fontSize: 14 },
+  letterOverlay: {
+    position: 'absolute',
+    top: '42%',
+    alignSelf: 'center',
+    width: 120,
+    height: 120,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 999,
+  },
+
+  letterOverlayText: {
+    fontSize: 60,
+    fontWeight: '800',
+    color: '#fff',
+  },
+  letterHeader: {
+    paddingTop: 8,
+    paddingBottom: 2,
+    backgroundColor: Colors.background,
+  },
+
+  letterHeaderText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    paddingLeft: 2,
+  },
 });

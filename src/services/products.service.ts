@@ -78,6 +78,7 @@ export interface Product {
   isFavorite?: boolean;
   createdAt?: string;
   displayOrder?: number;
+  hidden?: boolean;
 }
 
 export interface ProductsResponse {
@@ -152,6 +153,13 @@ export const productsService = {
       });
       return data.product;
     });
+  },
+
+  setHidden: async (id: string, hidden: boolean): Promise<Product> => {
+    const fd = new FormData();
+    fd.append('hidden', String(hidden));
+
+    return productsService.update(id, fd);
   },
 
   deleteById: async (id: string): Promise<void> => {

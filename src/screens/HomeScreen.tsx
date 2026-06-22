@@ -498,7 +498,7 @@ export default function HomeScreen({ profileRoute }: Props) {
   const brandList = Array.isArray(brands)
     ? [...brands].sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
     : [];
-  const rawProducts = Array.isArray(products) ? products : [];
+  const rawProducts = Array.isArray(products) ? products.filter(product => !product.hidden) : [];
   const filterBrands = useMemo(
       () => [
         {

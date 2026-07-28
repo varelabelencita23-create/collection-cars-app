@@ -75,7 +75,10 @@ module.exports = ({ config }) => ({
     bundler: 'metro',
   },
   extra: {
-    apiUrl: process.env.API_URL ?? 'https://collection-cars-api-production.up.railway.app',
+    // Keep this fallback aligned with the deployed Railway service. EAS builds
+    // don't automatically receive a local .env unless the variable is configured
+    // for the build environment.
+    apiUrl: process.env.API_URL ?? 'https://collection-cars-api-production-637e.up.railway.app',
     googleClientId: process.env.GOOGLE_CLIENT_ID_EXPO,
     googleAndroidClientId: process.env.GOOGLE_CLIENT_ID_ANDROID,
     googleIosClientId: process.env.GOOGLE_CLIENT_ID_IOS,

@@ -9,6 +9,7 @@ import {
   Animated,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image as ExpoImage } from 'expo-image';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/colors';
@@ -95,10 +96,13 @@ function ProductCardBase({ product, onFavoriteToggle, isFavorite = false }: Prod
                   style={[StyleSheet.absoluteFill, styles.imageShimmer, { opacity: shimmerAnim }]}
                 />
               )}
-              <Image
-                source={{ uri: imageUri }}
+              <ExpoImage
+                source={imageUri}
                 style={styles.image}
-                resizeMode="cover"
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                priority="high"
+                transition={180}
                 onLoad={() => setImageLoaded(true)}
                 onError={() => setImageError(true)}
               />
@@ -139,7 +143,13 @@ function ProductCardBase({ product, onFavoriteToggle, isFavorite = false }: Prod
         {/* Seller strip */}
         <View style={styles.sellerStrip}>
           {sellerLogoUri ? (
-            <Image source={{ uri: sellerLogoUri }} style={styles.sellerLogo} resizeMode="cover" />
+            <ExpoImage
+              source={sellerLogoUri}
+              style={styles.sellerLogo}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              priority="low"
+            />
           ) : (
             <View style={styles.sellerLogoFallback}>
               <Ionicons name="storefront-outline" size={10} color={Colors.textSecondary} />

@@ -12,6 +12,7 @@ import { ErrorBoundary } from '../src/components/ui/ErrorBoundary';
 import { FavoritesContext } from '../src/context/FavoritesContext';
 import { useFavorites } from '../src/hooks/useFavorites';
 
+import { correrDiagnosticoRed } from '../src/services/diagnostico';
 SplashScreen.preventAutoHideAsync();
 
 // Only persist public queries that are safe to show before re-authentication.
@@ -26,10 +27,13 @@ const persistOptions = {
   },
 };
 
+
+
 export default function RootLayout() {
   const favHook = useFavorites();
 
   useEffect(() => {
+    correrDiagnosticoRed();
     const sub = AppState.addEventListener('change', (state: AppStateStatus) => {
       focusManager.setFocused(state === 'active');
     });

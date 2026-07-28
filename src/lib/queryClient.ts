@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
+import type { PersistedClient } from '@tanstack/react-query-persist-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const CACHE_KEY = 'RQPC';
@@ -30,15 +31,15 @@ export const queryClient = new QueryClient({
 
 /** AsyncStorage-backed persister — compatible with Expo Go. */
 export const persister = {
-  persistClient: async (client: unknown): Promise<void> => {
+  persistClient: async (client: PersistedClient): Promise<void> => {
     try {
       await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(client));
     } catch {}
   },
-  restoreClient: async (): Promise<unknown> => {
+  restoreClient: async (): Promise<PersistedClient | undefined> => {
     try {
       const data = await AsyncStorage.getItem(CACHE_KEY);
-      return data ? JSON.parse(data) : undefined;
+      return data ? JSON.parse(data) as PersistedClient : undefined;
     } catch {
       return undefined;
     }

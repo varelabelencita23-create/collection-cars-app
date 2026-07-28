@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -22,6 +22,8 @@ const ICON_SIZE = Math.min(width * 0.38, 148);
 const BORDER    = Math.round(ICON_SIZE * 0.052);
 
 export default function SplashAnimationScreen() {
+  const { isAuthenticated, user, _hasHydrated } = useAuthStore();
+  const [minimumSplashElapsed, setMinimumSplashElapsed] = useState(false);
 
   // if (MAINTENANCE_MODE) {
   //   return <MaintenanceScreen />;
@@ -110,18 +112,27 @@ export default function SplashAnimationScreen() {
       }),
     ]).start();
 
-    let cancelled = false;
-    const t = setTimeout(() => {
-      if (cancelled) return;
-      useAuthStore.getState().logout();
-      router.replace('/(auth)/welcome');
-    }, 2500);
+    const t = setTimeout(() => setMinimumSplashElapsed(true), 2500);
 
     return () => {
-      cancelled = true;
       clearTimeout(t);
     };
   }, []);
+
+  // SecureStore restores Zustand asynchronously. Never clear it during boot:
+  // doing so erased a valid session on every cold start before it could be used.
+  useEffect(() => {
+    if (!minimumSplashElapsed || !_hasHydrated) return;
+
+    if (!isAuthenticated || !user) {
+      router.replace('/(auth)/welcome');
+      return;
+    }
+
+    if (user.role === 'seller') router.replace('/(seller)/home');
+    else if (user.role === 'admin') router.replace('/(admin)/home');
+    else router.replace('/(buyer)/home');
+  }, [minimumSplashElapsed, _hasHydrated, isAuthenticated, user]);
 
   return (
     <View style={styles.container}>

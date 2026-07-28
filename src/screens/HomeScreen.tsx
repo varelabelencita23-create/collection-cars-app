@@ -25,6 +25,7 @@ import {
 import { InteractionManager } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/colors';
@@ -38,6 +39,7 @@ import { SectionTitle } from '../components/ui/SectionTitle';
 import { ProductCard } from '../components/product/ProductCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { offersService, Promotion } from '../services/offers.service';
+import { optimizeCloudinaryUrl } from '../utils/cloudinary';
 
 const { width } = Dimensions.get('window');
 const SPACING = 16;
@@ -90,10 +92,13 @@ function BannerImage({ uri }: { uri: string }) {
         />
       )}
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
-        <Image
-          source={{ uri }}
+        <ExpoImage
+          source={optimizeCloudinaryUrl(uri, 1200)}
           style={StyleSheet.absoluteFill}
-          resizeMode="cover"
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          priority="high"
+          transition={200}
           onLoad={() => {
             setLoaded(true);
             pulseAnim.stopAnimation();
@@ -159,10 +164,12 @@ function StoryViewer({
       <StatusBar backgroundColor="#000" barStyle="light-content" />
 
       {item.imageUrl ? (
-        <Image
-          source={{ uri: item.imageUrl }}
+        <ExpoImage
+          source={item.imageUrl}
           style={StyleSheet.absoluteFill}
-          resizeMode="contain"
+          contentFit="contain"
+          cachePolicy="memory-disk"
+          priority="high"
         />
       ) : (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: Colors.primaryDeep, alignItems: 'center', justifyContent: 'center' }]}>
@@ -466,7 +473,10 @@ export default function HomeScreen({ profileRoute }: Props) {
     queryFn: () => offersService.getAll(),
     staleTime: 5 * 60 * 1000,
   });
-  const storePromos = allPromos.filter(o => o.isActive && o.type === 'new_store');
+  const storePromos = useMemo(
+    () => allPromos.filter(o => o.isActive && o.type === 'new_store'),
+    [allPromos],
+  );
 
   // Banners sorted by admin-configured order.
   // Secondary sort by createdAt breaks ties when order values are equal (stable sort).
@@ -480,6 +490,16 @@ export default function HomeScreen({ profileRoute }: Props) {
         return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
       });
   }, [allPromos]);
+
+  // Prime the first visible promotional images while the product request is
+  // settling. Expo Image stores them on disk, so returning to Home does not
+  // repeat the Cloudinary download.
+  useEffect(() => {
+    const urls = [...displayBanners, ...storePromos]
+      .map((promo) => optimizeCloudinaryUrl(promo.imageUrl, 1200))
+      .filter((url): url is string => Boolean(url));
+    if (urls.length) void ExpoImage.prefetch(urls, 'memory-disk');
+  }, [displayBanners, storePromos]);
 
   // Autoplay: se reinicia cuando cambia el número de banners
   useEffect(() => {
@@ -848,10 +868,13 @@ export default function HomeScreen({ profileRoute }: Props) {
                 }}
                 activeOpacity={0.88}
               >
-                <Image
-                  source={{ uri: promo.imageUrl }}
+                <ExpoImage
+                  source={optimizeCloudinaryUrl(promo.imageUrl, 700)}
                   style={StyleSheet.absoluteFill}
-                  resizeMode="cover"
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  priority="high"
+                  transition={180}
                 />
                 <View style={styles.featuredAvatar}>
                   {(promo.linkedStoreId as any)?.avatar ? (

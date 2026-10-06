@@ -2,7 +2,9 @@ module.exports = ({ config }) => ({
   ...config,
   name: 'Cars Collections',
   slug: 'collection-cars-app',
-  scheme: 'com.carcollection.app',
+  // Keep the native callback scheme aligned with app.json and the Google
+  // AuthSession redirect URI used by the login screen.
+  scheme: 'collection-cars-app',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon.png',

@@ -608,7 +608,7 @@ export default function HomeScreen({ profileRoute }: Props) {
   useEffect(() => {
     const urls = productList
       .slice(0, 6)
-      .map((product) => optimizeCloudinaryUrl(product.images?.[0], 600))
+      .map((product) => optimizeCloudinaryUrl(product.images?.[0], 600, 552))
       .filter((url): url is string => Boolean(url));
     if (urls.length) void ExpoImage.prefetch(urls, 'memory-disk');
   }, [productList]);

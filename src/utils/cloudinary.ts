@@ -17,11 +17,13 @@
 export const optimizeCloudinaryUrl = (
   url: string | undefined | null,
   width: number = 600,
+  height?: number,
 ): string | undefined => {
   if (!url || !url.includes('res.cloudinary.com')) return url ?? undefined;
 
   // Already has transformations — don't double-apply (e.g. w_400 or q_auto already present)
   if (/\/upload\/[a-z]_/.test(url)) return url;
 
-  return url.replace('/upload/', `/upload/w_${width},c_fill,q_auto,f_auto/`);
+  const dimensions = height ? `w_${width},h_${height},c_fill,g_auto` : `w_${width},c_fill`;
+  return url.replace('/upload/', `/upload/${dimensions},q_auto,f_auto/`);
 };

@@ -15,14 +15,24 @@ import { useFavorites } from '../src/hooks/useFavorites';
 import { correrDiagnosticoRed } from '../src/services/diagnostico';
 SplashScreen.preventAutoHideAsync();
 
-// Only persist public queries that are safe to show before re-authentication.
-// User-specific or sensitive queries are excluded.
+// Persist public catalog data so Home can render immediately on app launch or
+// reload while its normal background refresh checks for newer products.
 const persistOptions = {
   persister,
   dehydrateOptions: {
     shouldDehydrateQuery: (query: Query) => {
       const key = query.queryKey[0];
-      return key === 'brands' || key === 'promotions';
+      if (key === 'brands' || key === 'promotions') return true;
+      if (key !== 'products') return false;
+
+      const filters = query.queryKey[1];
+      const page = query.queryKey[2];
+      const isUnfilteredCatalogPage =
+        page === 1 &&
+        (!filters || typeof filters !== 'object' ||
+          !Object.values(filters as Record<string, unknown>).some(Boolean));
+
+      return isUnfilteredCatalogPage;
     },
   },
 };

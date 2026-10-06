@@ -32,7 +32,9 @@ function ProductCardBase({ product, onFavoriteToggle, isFavorite = false }: Prod
 
   // Request a 600 px wide version — covers 2× and 3× retina for a half-screen card.
   // Reduces download from ~2-5 MB (original) to ~30-80 KB.
-  const imageUri = optimizeCloudinaryUrl(product.images?.[0], 600);
+  // Match the card's 0.92 image aspect ratio so Cloudinary doesn't send pixels
+  // that contentFit="cover" would immediately crop away.
+  const imageUri = optimizeCloudinaryUrl(product.images?.[0], 600, 552);
   const [imageError, setImageError] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
   const mountAnim = useRef(new Animated.Value(0)).current;
@@ -102,7 +104,7 @@ function ProductCardBase({ product, onFavoriteToggle, isFavorite = false }: Prod
                 contentFit="cover"
                 cachePolicy="memory-disk"
                 priority="high"
-                transition={180}
+                transition={0}
                 onLoad={() => setImageLoaded(true)}
                 onError={() => setImageError(true)}
               />

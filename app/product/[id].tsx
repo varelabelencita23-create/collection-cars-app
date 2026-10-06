@@ -14,6 +14,7 @@ import {
   Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image as ExpoImage } from 'expo-image';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +31,7 @@ import { useAuthStore } from '../../src/store/authStore';
 import { reportsService, ReportReason } from '../../src/services/reports.service';
 import { ReportModal } from '../../src/components/ui/ReportModal';
 import { extractApiError } from '../../src/utils/extractApiError';
+import { optimizeCloudinaryUrl } from '../../src/utils/cloudinary';
 
 const { width } = Dimensions.get('window');
 const IMAGE_HEIGHT = Math.min(width * 0.9, 360);
@@ -96,6 +98,8 @@ export default function ProductDetailScreen() {
 
   const images = product.images?.length > 0 ? product.images : [null];
   const currentImage = images[selectedImageIdx] as string | null;
+  const detailImageUri = optimizeCloudinaryUrl(currentImage, 1200);
+  const previewImageUri = optimizeCloudinaryUrl(currentImage, 600, 552);
   const isFav = favoriteIds.includes(product._id);
 
   const brandName = (product.brand as any)?.name ?? '';
@@ -146,10 +150,12 @@ export default function ProductDetailScreen() {
         <View style={{ flex: 1, backgroundColor: '#000' }}>
           <StatusBar backgroundColor="#000" barStyle="light-content" />
           {currentImage ? (
-            <Image
-              source={{ uri: currentImage }}
+            <ExpoImage
+              source={optimizeCloudinaryUrl(currentImage, 1600)}
               style={{ flex: 1 }}
-              resizeMode="contain"
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              transition={100}
             />
           ) : null}
           <TouchableOpacity
@@ -197,7 +203,16 @@ export default function ProductDetailScreen() {
           style={styles.mainImageContainer}
         >
           {currentImage ? (
-            <Image source={{ uri: currentImage }} style={styles.mainImage} resizeMode="contain" />
+            <ExpoImage
+              source={detailImageUri}
+              placeholder={previewImageUri ? { uri: previewImageUri } : undefined}
+              placeholderContentFit="cover"
+              style={styles.mainImage}
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              priority="high"
+              transition={100}
+            />
           ) : (
             <View style={[styles.mainImage, styles.imagePlaceholder]}>
               <Ionicons name="car-outline" size={64} color={Colors.border} />
@@ -240,7 +255,13 @@ export default function ProductDetailScreen() {
                 activeOpacity={0.8}
               >
                 {img ? (
-                  <Image source={{ uri: img }} style={styles.thumbImage} resizeMode="cover" />
+                  <ExpoImage
+                    source={optimizeCloudinaryUrl(img, 240)}
+                    style={styles.thumbImage}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    transition={0}
+                  />
                 ) : (
                   <View style={[styles.thumbImage, { backgroundColor: Colors.divider }]} />
                 )}

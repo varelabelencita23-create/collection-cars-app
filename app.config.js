@@ -5,7 +5,7 @@ module.exports = ({ config }) => ({
   // Keep the native callback scheme aligned with app.json and the Google
   // AuthSession redirect URI used by the login screen.
   scheme: 'collection-cars-app',
-  version: '1.0.0',
+  version: '1.0.4',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
@@ -56,8 +56,9 @@ module.exports = ({ config }) => ({
     },
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
+    softwareKeyboardLayoutMode: 'resize',
     package: 'com.carcollection.app',
-    versionCode: 1,
+    versionCode: 16,
     intentFilters: [
       {
         action: 'VIEW',

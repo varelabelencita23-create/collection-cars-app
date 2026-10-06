@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/colors';
 import { authService } from '../../src/services/auth.service';
@@ -32,6 +33,7 @@ export default function ForgotPasswordScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [temporaryPassword, setTemporaryPassword] = useState('');
+  const [passwordCopied, setPasswordCopied] = useState(false);
   const [focusedField, setFocusedField] = useState(false);
 
   const validate = (): boolean => {
@@ -86,11 +88,13 @@ export default function ForgotPasswordScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
           keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
           showsVerticalScrollIndicator={false}
         >
         {/* Icon */}
@@ -109,6 +113,18 @@ export default function ForgotPasswordScreen() {
             <Text style={styles.sentTitle}>Contrasena temporal generada</Text>
             <Text style={styles.sentText}>Inicia sesion con esta contrasena. Guardala ahora; no volvera a mostrarse.</Text>
             <Text selectable style={styles.temporaryPassword}>{temporaryPassword}</Text>
+            <TouchableOpacity
+              style={styles.copyButton}
+              onPress={async () => {
+                await Clipboard.setStringAsync(temporaryPassword);
+                setPasswordCopied(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Copiar contrasena temporal"
+            >
+              <Ionicons name={passwordCopied ? 'checkmark' : 'copy-outline'} size={17} color={Colors.primaryDark} />
+              <Text style={styles.copyButtonText}>{passwordCopied ? 'COPIADA' : 'COPIAR CONTRASENA'}</Text>
+            </TouchableOpacity>
             <Animated.View style={{ transform: [{ scale: ctaScale }], width: '100%' }}>
               <Pressable
                 style={styles.ctaBtn}
@@ -117,7 +133,7 @@ export default function ForgotPasswordScreen() {
                 onPressOut={animRelease}
                 android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
               >
-                <Text style={styles.ctaText}>INGRESAR CÓDIGO</Text>
+                <Text style={styles.ctaText}>IR A INICIAR SESION</Text>
                 <Ionicons name="arrow-forward" size={18} color={Colors.primaryDark} />
               </Pressable>
             </Animated.View>
@@ -174,7 +190,7 @@ export default function ForgotPasswordScreen() {
                 ) : (
                   <>
                     <Ionicons name="send-outline" size={17} color={Colors.primaryDark} />
-                    <Text style={styles.ctaText}>ENVIAR CÓDIGO</Text>
+                    <Text style={styles.ctaText}>GENERAR CONTRASENA</Text>
                   </>
                 )}
               </Pressable>
@@ -317,6 +333,8 @@ const styles = StyleSheet.create({
   },
   sentEmail: { fontWeight: '700', color: Colors.textPrimary },
   temporaryPassword: { width: '100%', textAlign: 'center', color: Colors.textPrimary, fontSize: 17, fontWeight: '700', letterSpacing: 1, backgroundColor: Colors.background, padding: 14, borderRadius: 10 },
+  copyButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, backgroundColor: Colors.accent },
+  copyButtonText: { color: Colors.primaryDark, fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
 
   resendBtn: { paddingVertical: 4 },
   resendText: { fontSize: 13, color: Colors.primaryMid, fontWeight: '600' },

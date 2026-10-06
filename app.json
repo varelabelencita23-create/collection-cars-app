@@ -3,7 +3,7 @@
     "name": "collection-cars-app",
     "slug": "collection-cars-app",
     "scheme": "collection-cars-app",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -25,7 +25,8 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.carcollection.app",
-      "versionCode": 4,
+      "versionCode": 16,
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "android.permission.RECORD_AUDIO"
       ]

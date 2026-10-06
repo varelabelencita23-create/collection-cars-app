@@ -5,7 +5,6 @@ import { useOnboardingStore } from '../store/onboardingStore';
 import { authService, AuthResponse, LoginPayload, RegisterPayload } from '../services/auth.service';
 import { usersService } from '../services/users.service';
 import { clearPersistedCache } from '../lib/queryClient';
-import { Config } from '../constants/config';
 
 /**
  * After setAuth() the token is stored but the login response may omit fields
@@ -59,26 +58,20 @@ export function useAuth() {
     setError(null);
     try {
       const result = await authService.register(payload);
-      if (Config.EMAIL_VERIFICATION_REQUIRED) {
+      // The server response is authoritative. Expo Go and EAS production
+      // builds may have different build-time env values than Railway.
+      if (!isAuthResponse(result)) {
         router.push({
           pathname: '/(auth)/verify-email' as any,
           params: { email: payload.email.trim().toLowerCase() },
         });
       } else {
-        const { user, token, refreshToken } = result as AuthResponse;
+        const { user, token, refreshToken } = result;
         setAuth(user, token, refreshToken);
         redirectByRole(user.role);
         hydrateUserProfile(updateUser);
       }
     } catch (err: unknown) {
-      // Timeout + verification required: account likely created but email send was slow
-      if (Config.EMAIL_VERIFICATION_REQUIRED && isAxiosTimeout(err)) {
-        router.push({
-          pathname: '/(auth)/verify-email' as any,
-          params: { email: payload.email.trim().toLowerCase() },
-        });
-        return;
-      }
       setError(extractError(err) ?? 'Error al registrarse. Intenta de nuevo.');
     } finally {
       setLoading(false);
@@ -188,8 +181,6 @@ function extractError(err: unknown): string | null {
   return null;
 }
 
-function isAxiosTimeout(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const e = err as Record<string, unknown>;
-  return e.code === 'ECONNABORTED' || (!e.response && e.code === 'ERR_NETWORK');
+function isAuthResponse(result: AuthResponse | { message: string }): result is AuthResponse {
+  return 'user' in result && 'token' in result && 'refreshToken' in result;
 }

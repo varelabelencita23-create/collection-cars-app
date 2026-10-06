@@ -603,6 +603,16 @@ export default function HomeScreen({ profileRoute }: Props) {
     return list;
   }, [rawProducts, activeFilters, search]);
 
+  // Start downloading the first visible product thumbnails as soon as product
+  // data arrives, ahead of FlatList mounting each card's image view.
+  useEffect(() => {
+    const urls = productList
+      .slice(0, 6)
+      .map((product) => optimizeCloudinaryUrl(product.images?.[0], 600))
+      .filter((url): url is string => Boolean(url));
+    if (urls.length) void ExpoImage.prefetch(urls, 'memory-disk');
+  }, [productList]);
+
   const openFilterModal = () => {
     setPendingPriceMin(activeFilters.priceMin !== undefined ? String(activeFilters.priceMin) : '');
     setPendingPriceMax(activeFilters.priceMax !== undefined ? String(activeFilters.priceMax) : '');

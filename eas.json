@@ -6,15 +6,25 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "API_URL": "https://collection-cars-api-production-637e.up.railway.app"
+      }
     },
     "preview": {
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "API_URL": "https://collection-cars-api-production-637e.up.railway.app"
       }
     },
-    "production": {}
+    "production": {
+      "env": {
+        "API_URL": "https://collection-cars-api-production-637e.up.railway.app"
+      }
+    }
   },
   "submit": {
     "production": {}

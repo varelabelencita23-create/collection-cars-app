@@ -82,7 +82,6 @@ module.exports = ({ config }) => ({
     googleClientId: process.env.GOOGLE_CLIENT_ID_EXPO,
     googleAndroidClientId: process.env.GOOGLE_CLIENT_ID_ANDROID,
     googleIosClientId: process.env.GOOGLE_CLIENT_ID_IOS,
-    emailVerificationRequired: process.env.EMAIL_VERIFICATION_REQUIRED === 'true',
     eas: {
       projectId: '3dc75a5e-51d6-44a4-a7fa-f50173f1c93d',
     },

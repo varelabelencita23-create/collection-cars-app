@@ -73,8 +73,9 @@ export const authService = {
     return data.user;
   },
 
-  forgotPassword: async (email: string): Promise<void> => {
-    await api.post('/auth/forgot-password', { email });
+  forgotPassword: async (email: string): Promise<{ temporaryPassword: string }> => {
+    const response = await api.post('/auth/forgot-password', { email });
+    return response.data;
   },
 
   verifyResetCode: async (email: string, code: string): Promise<void> => {

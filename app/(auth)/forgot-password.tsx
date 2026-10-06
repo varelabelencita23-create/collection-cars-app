@@ -31,6 +31,7 @@ export default function ForgotPasswordScreen() {
   const [serverError, setServerError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState('');
   const [focusedField, setFocusedField] = useState(false);
 
   const validate = (): boolean => {
@@ -44,7 +45,8 @@ export default function ForgotPasswordScreen() {
     setServerError('');
     setIsLoading(true);
     try {
-      await authService.forgotPassword(email.trim().toLowerCase());
+      const result = await authService.forgotPassword(email.trim().toLowerCase());
+      setTemporaryPassword(result.temporaryPassword);
       setSent(true);
     } catch (err) {
       console.error('[forgot-password] send failed:', err);
@@ -97,30 +99,20 @@ export default function ForgotPasswordScreen() {
             <Ionicons name="mail-outline" size={38} color={Colors.primaryDark} />
           </View>
           <Text style={styles.title}>¿Olvidaste tu contraseña?</Text>
-          <Text style={styles.subtitle}>
-            Ingresa tu correo electrónico y te enviaremos un código de 6 dígitos para restablecerla.
-          </Text>
+          <Text style={styles.subtitle}>Ingresa el correo asociado a tu cuenta y generaremos una contrasena temporal.</Text>
         </View>
 
         {/* ── Sent confirmation state ── */}
         {sent ? (
           <View style={styles.sentBox}>
             <Ionicons name="checkmark-circle" size={48} color={Colors.success} />
-            <Text style={styles.sentTitle}>¡Código enviado!</Text>
-            <Text style={styles.sentText}>
-              Revisa tu bandeja de entrada en{' '}
-              <Text style={styles.sentEmail}>{email}</Text>.
-              {'\n'}El código expira en 15 minutos.
-            </Text>
+            <Text style={styles.sentTitle}>Contrasena temporal generada</Text>
+            <Text style={styles.sentText}>Inicia sesion con esta contrasena. Guardala ahora; no volvera a mostrarse.</Text>
+            <Text selectable style={styles.temporaryPassword}>{temporaryPassword}</Text>
             <Animated.View style={{ transform: [{ scale: ctaScale }], width: '100%' }}>
               <Pressable
                 style={styles.ctaBtn}
-                onPress={() =>
-                  router.push({
-                    pathname: '/(auth)/reset-password' as any,
-                    params: { email: email.trim().toLowerCase() },
-                  })
-                }
+                onPress={() => router.replace('/(auth)/login' as any)}
                 onPressIn={animPress}
                 onPressOut={animRelease}
                 android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: false }}
@@ -129,9 +121,7 @@ export default function ForgotPasswordScreen() {
                 <Ionicons name="arrow-forward" size={18} color={Colors.primaryDark} />
               </Pressable>
             </Animated.View>
-            <TouchableOpacity onPress={() => setSent(false)} style={styles.resendBtn}>
-              <Text style={styles.resendText}>¿No recibiste el correo? Reenviar</Text>
-            </TouchableOpacity>
+            <Text style={styles.resendText}>Al generar otra, esta contrasena dejara de funcionar.</Text>
           </View>
         ) : (
           /* ── Email input form ── */
@@ -326,6 +316,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   sentEmail: { fontWeight: '700', color: Colors.textPrimary },
+  temporaryPassword: { width: '100%', textAlign: 'center', color: Colors.textPrimary, fontSize: 17, fontWeight: '700', letterSpacing: 1, backgroundColor: Colors.background, padding: 14, borderRadius: 10 },
 
   resendBtn: { paddingVertical: 4 },
   resendText: { fontSize: 13, color: Colors.primaryMid, fontWeight: '600' },

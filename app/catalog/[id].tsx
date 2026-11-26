@@ -104,7 +104,10 @@ export default function CatalogScreen() {
       ? (catalog.seller.storeInfo?.storeName ?? catalog.seller.name ?? '')
       : '';
 
-  const products = catalog.products ?? [];
+  // Out-of-stock products always go last (stable sort keeps the catalog order).
+  const products = [...(catalog.products ?? [])].sort(
+    (a, b) => (Number((a as any).stock) > 0 ? 0 : 1) - (Number((b as any).stock) > 0 ? 0 : 1)
+  );
   const catalogBrands = [
     {
       _id: FILTER_ALL,

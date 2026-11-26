@@ -41,20 +41,58 @@ import { optimizeCloudinaryUrl } from '../utils/cloudinary';
 import { formatPrice } from '../utils/formatPrice';
 import { useAuthStore } from '../store/authStore';
 import { extractApiError } from '../utils/extractApiError';
+import { parsePriceInput, sanitizePriceInput } from '../utils/priceInput';
 import { SearchBar } from '../components/ui/SearchBar';
 
 const SCREEN_H = Dimensions.get('window').height;
+
+// Internal database IDs (24 hex chars) must never be shown to the user.
+const isInternalId = (value: unknown): boolean =>
+  typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
+
+/** Returns a readable brand label, or '' — never a raw ID. */
+const brandLabelOf = (brand: unknown): string => {
+  if (brand && typeof brand === 'object') return (brand as any).name ?? '';
+  if (typeof brand === 'string' && !isInternalId(brand)) return brand;
+  return '';
+};
+
+/**
+ * The API may return `brand` as a plain ID after an update. Resolve it back to
+ * the brand object (from the brand list or the previous value) so the UI keeps
+ * showing the brand name.
+ */
+const withResolvedBrand = (updated: Product, previous: Product, brands: Brand[]): Product => {
+  const b = (updated as any).brand;
+  if (b === undefined || (b && typeof b === 'object')) return updated;
+  const prevBrand = (previous as any).brand;
+  const resolved =
+    brands.find(x => x._id === b) ??
+    (prevBrand && typeof prevBrand === 'object' && prevBrand._id === b ? prevBrand : undefined);
+  return { ...updated, brand: resolved ?? prevBrand } as Product;
+};
 
 async function pickImageFromSource(source: 'library' | 'camera'): Promise<ImagePicker.ImagePickerAsset | null> {
   if (source === 'library') {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permiso necesario', 'Permitir acceso a la galería.'); return null; }
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
+    // allowsEditing opens the native editor so the seller can zoom in/out and frame the photo
+    const r = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
     return r.canceled ? null : r.assets[0];
   } else {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permiso necesario', 'Permitir acceso a la cámara.'); return null; }
-    const r = await ImagePicker.launchCameraAsync({ quality: 0.85 });
+    const r = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
     return r.canceled ? null : r.assets[0];
   }
 }
@@ -114,7 +152,7 @@ function EditProductModal({
 
   const currentBrandLabel = selectedBrand
     ? (selectedBrand.isSystemBrand ? 'Otra marca / No está en la lista' : selectedBrand.name)
-    : raw.brand?.name ?? (typeof raw.brand === 'string' ? raw.brand : 'Selecciona una marca');
+    : brandLabelOf(raw.brand) || 'Selecciona una marca';
 
   const initialBrandId = typeof raw.brand === 'object' ? raw.brand?._id : raw.brand;
 
@@ -154,7 +192,7 @@ function EditProductModal({
 
   const handleSubmit = async () => {
     if (!title.trim()) { setError('El modelo es obligatorio.'); return; }
-    const numPrice = parseFloat(priceStr);
+    const numPrice = parsePriceInput(priceStr);
     if (isNaN(numPrice) || numPrice <= 0) { setError('Ingresa un precio válido.'); return; }
     setError(null);
     setSaving(true);
@@ -277,7 +315,7 @@ function EditProductModal({
                 <TextInput
                   style={em.input}
                   value={priceStr}
-                  onChangeText={setPriceStr}
+                  onChangeText={t => setPriceStr(sanitizePriceInput(t))}
                   placeholder="0.00"
                   placeholderTextColor={Colors.textLight}
                   keyboardType="decimal-pad"
@@ -341,6 +379,9 @@ function EditProductModal({
               {newPhotos.length > 0 && (
                 <Text style={em.photoNote}>Las fotos marcadas como "Nueva" se añadirán al guardar</Text>
               )}
+              <Text style={em.photoNote}>
+                Al agregar una foto podrás acercarla, alejarla y encuadrarla. Para reencuadrar una foto ya subida, quítala y vuelve a agregarla.
+              </Text>
             </View>
 
             <View style={em.fieldGroup}>
@@ -629,7 +670,7 @@ function ProductItem({
 }) {
   const raw = item as any;
   const displayName = item.title?.trim() || raw.model?.trim() || 'Sin nombre';
-  const rawBrandName = typeof item.brand === 'object' ? item.brand?.name : (item.brand as string) ?? '';
+  const rawBrandName = brandLabelOf(item.brand);
   const brandName = rawBrandName === 'Otros' ? '' : rawBrandName;
   const stock = raw.stock ?? item.stock ?? 0;
 
@@ -771,10 +812,7 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
 
     const title = product.title?.toLowerCase() || '';
     const model = raw.model?.toLowerCase() || '';
-    const brand =
-        typeof product.brand === 'object'
-            ? product.brand?.name?.toLowerCase() || ''
-            : String(product.brand || '').toLowerCase();
+    const brand = brandLabelOf(product.brand).toLowerCase();
 
     const query = search.toLowerCase().trim();
 
@@ -870,7 +908,7 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
   const handleSaved = (updated: Product) => {
     queryClient.invalidateQueries({ queryKey: ['products'] });
     setProducts(prev =>
-      prev.map(p => p._id === updated._id ? { ...p, ...updated } : p)
+      prev.map(p => p._id === updated._id ? { ...p, ...withResolvedBrand(updated, p, brands) } : p)
     );
   };
   const toggleVisibility = useCallback(async (product: Product) => {
@@ -884,7 +922,7 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
       setProducts(prev =>
           prev.map(p =>
               p._id === product._id
-                  ? { ...p, ...updated, hidden: updated.hidden ?? nextHidden }
+                  ? { ...p, ...withResolvedBrand(updated, p, brands), hidden: updated.hidden ?? nextHidden }
                   : p
           )
       );
@@ -900,7 +938,7 @@ export default function MyProductsScreen({ addRoute, backRoute }: Props) {
     } finally {
       setVisibilityUpdatingId(null);
     }
-  }, [load, queryClient, visibilityUpdatingId]);
+  }, [load, queryClient, visibilityUpdatingId, brands]);
 
   const handleDragEnd = ({ data }: { data: Product[] }) => {
     setProducts(data);

@@ -30,6 +30,7 @@ import { Brand } from '../services/brands.service';
 import { useBrands } from '../hooks/useBrands';
 import { useAuthStore } from '../store/authStore';
 import { extractApiError } from '../utils/extractApiError';
+import { parsePriceInput, sanitizePriceInput } from '../utils/priceInput';
 
 const MAX_PHOTOS = 3;
 const SCREEN_H = Dimensions.get('window').height;
@@ -43,6 +44,9 @@ async function pickFromGallery(): Promise<ImagePicker.ImagePickerAsset | null> {
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     quality: 0.85,
+    // Opens the native editor so the seller can zoom in/out and frame the photo
+    allowsEditing: true,
+    aspect: [1, 1],
   });
   return result.canceled ? null : result.assets[0];
 }
@@ -53,7 +57,12 @@ async function pickFromCamera(): Promise<ImagePicker.ImagePickerAsset | null> {
     Alert.alert('Permiso denegado', 'Se necesita acceso a la cámara.');
     return null;
   }
-  const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85 });
+  const result = await ImagePicker.launchCameraAsync({
+    mediaTypes: ['images'],
+    quality: 0.85,
+    allowsEditing: true,
+    aspect: [1, 1],
+  });
   return result.canceled ? null : result.assets[0];
 }
 
@@ -124,7 +133,8 @@ export default function AddProductScreen() {
     if (photos.length === 0) return 'Agrega al menos una foto del producto.';
     if (!name.trim()) return 'El modelo es obligatorio.';
     if (!description.trim()) return 'La descripción es obligatoria.';
-    if (!price.trim() || isNaN(Number(price)) || Number(price) <= 0)
+    const numPrice = parsePriceInput(price);
+    if (!price.trim() || isNaN(numPrice) || numPrice <= 0)
       return 'Ingresa un precio válido mayor a 0.';
     if (!selectedBrand) return 'Selecciona una marca.';
     return null;
@@ -173,7 +183,7 @@ export default function AddProductScreen() {
       const fd = new FormData();
       fd.append('title', name.trim());
       fd.append('model', model.trim());
-      fd.append('price', String(parseFloat(price)));
+      fd.append('price', String(parsePriceInput(price)));
       fd.append('brand', selectedBrand!._id);
       fd.append('description', description.trim());
       fd.append('stock', String(Math.max(1, parseInt(stock, 10) || 1)));
@@ -263,7 +273,9 @@ export default function AddProductScreen() {
           <Text style={styles.photoHint}>
             {photos.length}/{MAX_PHOTOS} fotos · Requerido para publicar
           </Text>
-          <Text style={styles.photoDimHint}>Recomendado: cuadrada 800×800 px o más · JPG/PNG</Text>
+          <Text style={styles.photoDimHint}>
+            Al elegir la foto podrás acercarla, alejarla y encuadrarla antes de subirla
+          </Text>
         </View>
 
         <Text style={styles.sectionTitle}>Información del Producto</Text>
@@ -332,7 +344,7 @@ export default function AddProductScreen() {
               placeholderTextColor={Colors.textLight}
               keyboardType="decimal-pad"
               value={price}
-              onChangeText={setPrice}
+              onChangeText={t => setPrice(sanitizePriceInput(t))}
               onFocus={() => setFocused('price')}
               onBlur={() => setFocused(null)}
             />

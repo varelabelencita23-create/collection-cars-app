@@ -293,6 +293,13 @@ function PaginationBar({
   const to     = Math.min(page * limit, total);
   const chips  = pages > 1 ? pageChips(page, pages) : [];
 
+  // Keep arrows + chips on ONE row: shrink buttons to fit the screen width.
+  const slots    = chips.length + 2;
+  const avail    = width - SPACING * 2 - PG_GAP * (slots - 1);
+  const size     = Math.max(24, Math.min(36, Math.floor(avail / slots)));
+  const fontSize = size >= 32 ? 13 : size >= 28 ? 12 : 11;
+  const box      = { width: size, height: size, borderRadius: Math.round(size * 0.28) };
+
   return (
     <View style={pg.wrap}>
       {loading && (
@@ -301,7 +308,7 @@ function PaginationBar({
       {pages > 1 && (
         <View style={pg.row}>
           <TouchableOpacity
-            style={[pg.arrow, page === 1 && pg.arrowDisabled]}
+            style={[pg.arrow, box, page === 1 && pg.arrowDisabled]}
             onPress={() => onPage(page - 1)}
             disabled={page === 1}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -312,21 +319,27 @@ function PaginationBar({
 
           {chips.map((c, i) =>
             c === '...' ? (
-              <Text key={`e${i}`} style={pg.ellipsis}>…</Text>
+              <Text key={`e${i}`} style={[pg.ellipsis, { width: size }]}>…</Text>
             ) : (
               <TouchableOpacity
                 key={c}
-                style={[pg.chip, c === page && pg.chipActive]}
+                style={[pg.chip, box, c === page && pg.chipActive]}
                 onPress={() => c !== page && onPage(c as number)}
-                hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
               >
-                <Text style={[pg.chipText, c === page && pg.chipTextActive]}>{c}</Text>
+                <Text
+                  style={[pg.chipText, { fontSize }, c === page && pg.chipTextActive]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {c}
+                </Text>
               </TouchableOpacity>
             )
           )}
 
           <TouchableOpacity
-            style={[pg.arrow, page === pages && pg.arrowDisabled]}
+            style={[pg.arrow, box, page === pages && pg.arrowDisabled]}
             onPress={() => onPage(page + 1)}
             disabled={page === pages}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -343,6 +356,8 @@ function PaginationBar({
   );
 }
 
+const PG_GAP = 4;
+
 const pg = StyleSheet.create({
   wrap: {
     alignItems: 'center',
@@ -353,8 +368,8 @@ const pg = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
+    gap: PG_GAP,
+    flexWrap: 'nowrap',
     justifyContent: 'center',
   },
   arrow: {
@@ -365,8 +380,8 @@ const pg = StyleSheet.create({
   },
   arrowDisabled: { opacity: 0.35 },
   chip: {
-    minWidth: 36, height: 36, borderRadius: 10,
-    paddingHorizontal: 8,
+    minWidth: 24, height: 36, borderRadius: 10,
+    paddingHorizontal: 2,
     backgroundColor: Colors.surface,
     borderWidth: 1.5, borderColor: Colors.borderLight,
     alignItems: 'center', justifyContent: 'center',
@@ -377,7 +392,7 @@ const pg = StyleSheet.create({
   },
   chipText: { fontSize: 13, fontWeight: '600', color: Colors.textPrimary },
   chipTextActive: { color: Colors.white, fontWeight: '700' },
-  ellipsis: { fontSize: 13, color: Colors.textLight, paddingHorizontal: 2 },
+  ellipsis: { fontSize: 13, color: Colors.textLight, textAlign: 'center' },
   range: { fontSize: 11, color: Colors.textSecondary, fontWeight: '500' },
 });
 
@@ -599,6 +614,10 @@ export default function HomeScreen({ profileRoute }: Props) {
     } else if (activeFilters.sortBy === 'price_desc') {
       list.sort((a, b) => Number(b.price) - Number(a.price));
     }
+
+    // Out-of-stock products always go last (stable: keeps the order above).
+    const outOfStock = (p: any) => (Number(p.stock) > 0 ? 0 : 1);
+    list.sort((a, b) => outOfStock(a) - outOfStock(b));
 
     return list;
   }, [rawProducts, activeFilters, search]);

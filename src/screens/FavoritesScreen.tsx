@@ -87,7 +87,12 @@ const swipe = StyleSheet.create({
 function FavoriteItem({ item, onRemove }: { item: Product; onRemove: () => void }) {
   const seller = item.seller as SellerRef;
   const displayName = item.title ?? 'Sin nombre';
-  const brandName = typeof item.brand === 'object' && item.brand !== null ? (item.brand as any).name : (item.brand as string) ?? '';
+  const brandName =
+    typeof item.brand === 'object' && item.brand !== null
+      ? (item.brand as any).name ?? ''
+      : typeof item.brand === 'string' && !/^[a-f0-9]{24}$/i.test(item.brand)
+        ? item.brand
+        : ''; // never show a raw internal ID
   const storeName = seller?.storeInfo?.storeName ?? seller?.name ?? '';
 
   return (

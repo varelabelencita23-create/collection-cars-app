@@ -112,10 +112,24 @@ export default function ProductDetailScreen() {
     '';
 
   const handleWhatsApp = () => {
-    openWhatsApp(
-      whatsappNumber,
-      `¡Hola! Me interesa "${displayTitle}" que encontré en Cars Collections. ¿Sigue disponible?`
-    );
+    // WhatsApp does not let apps attach a photo to a chat with a given number,
+    // so we send a light JPG link of the product photo: WhatsApp shows it as a
+    // preview, and the seller sees exactly which product it is.
+    const photo = product.images?.[0];
+    const photoUrl =
+      photo && photo.includes('res.cloudinary.com') && !/\/upload\/[a-z]_/.test(photo)
+        ? photo.replace('/upload/', '/upload/w_600,c_limit,q_auto,f_jpg/')
+        : photo;
+    const lines = [
+      `¡Hola! Me interesa este producto que encontré en Cars Collections:`,
+      ``,
+      `🚗 *${displayTitle}*`,
+      `💲 Precio: $${Number(product.price).toFixed(2)} USD`,
+      ...(photoUrl ? [`📷 Foto: ${photoUrl}`] : []),
+      ``,
+      `¿Sigue disponible?`,
+    ];
+    openWhatsApp(whatsappNumber, lines.join('\n'));
   };
 
   const handleReport = async (reason: ReportReason, description: string) => {

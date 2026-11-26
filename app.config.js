@@ -11,9 +11,9 @@ module.exports = ({ config }) => ({
   userInterfaceStyle: 'light',
   newArchEnabled: true,
   splash: {
-    image: './assets/splascreen_nocturno.png',
+    image: './assets/splash-blank.png',
     resizeMode: 'contain',
-    backgroundColor: '#0D0D0D',
+    backgroundColor: '#080B1A',
   },
   plugins: [
     'expo-router',
@@ -28,8 +28,8 @@ module.exports = ({ config }) => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#0D0D0D',
-        image: './assets/splascreen_nocturno.png',
+        backgroundColor: '#080B1A',
+        image: './assets/splash-blank.png',
         resizeMode: 'contain',
       },
     ],

@@ -58,7 +58,7 @@ module.exports = ({ config }) => ({
     predictiveBackGestureEnabled: false,
     softwareKeyboardLayoutMode: 'resize',
     package: 'com.carcollection.app',
-    versionCode: 16,
+    versionCode: 17,
     intentFilters: [
       {
         action: 'VIEW',
